@@ -2,26 +2,239 @@
 @tailwind components;
 @tailwind utilities;
 
-:root {
-  --background: #ffffff;
-  --foreground: #171717;
-}
-
-@media (prefers-color-scheme: dark) {
+/* 主题：春（默认） */
+@layer base {
   :root {
-    --background: #0a0a0a;
-    --foreground: #ededed;
+    color-scheme: light;
+    --background: 0 0% 100%;
+    --foreground: 160 10% 10%;
+    --card: 0 0% 100%;
+    --card-foreground: 160 10% 10%;
+    --popover: 0 0% 100%;
+    --popover-foreground: 160 10% 10%;
+    --primary: 152 46% 34%;
+    --primary-foreground: 0 0% 100%;
+    --secondary: 145 30% 96%;
+    --secondary-foreground: 160 12% 14%;
+    --muted: 145 25% 96%;
+    --muted-foreground: 155 8% 42%;
+    --accent: 145 30% 94%;
+    --accent-foreground: 160 12% 14%;
+    --destructive: 0 72% 51%;
+    --destructive-foreground: 0 0% 100%;
+    --border: 145 16% 90%;
+    --input: 145 16% 90%;
+    --ring: 152 46% 34%;
+    --radius: 0.75rem;
   }
 }
 
-body {
-  color: var(--foreground);
-  background: var(--background);
-  font-family: Arial, Helvetica, sans-serif;
+/* 主题：夏 */
+@layer base {
+  [data-theme="summer"] {
+    --foreground: 210 12% 10%;
+    --card-foreground: 210 12% 10%;
+    --popover-foreground: 210 12% 10%;
+    --primary: 199 89% 40%;
+    --secondary: 199 40% 96%;
+    --secondary-foreground: 210 12% 14%;
+    --muted: 200 32% 96%;
+    --muted-foreground: 205 10% 42%;
+    --accent: 195 45% 94%;
+    --accent-foreground: 210 12% 14%;
+    --border: 200 22% 90%;
+    --input: 200 22% 90%;
+    --ring: 199 89% 40%;
+  }
+}
+
+/* 主题：秋 */
+@layer base {
+  [data-theme="autumn"] {
+    --foreground: 24 14% 10%;
+    --card-foreground: 24 14% 10%;
+    --popover-foreground: 24 14% 10%;
+    --primary: 24 82% 45%;
+    --secondary: 33 45% 96%;
+    --secondary-foreground: 24 14% 14%;
+    --muted: 30 35% 96%;
+    --muted-foreground: 25 12% 42%;
+    --accent: 28 55% 94%;
+    --accent-foreground: 24 14% 14%;
+    --border: 30 25% 90%;
+    --input: 30 25% 90%;
+    --ring: 24 82% 45%;
+  }
+}
+
+/* 主题：冬 */
+@layer base {
+  [data-theme="winter"] {
+    --foreground: 220 14% 10%;
+    --card-foreground: 220 14% 10%;
+    --popover-foreground: 220 14% 10%;
+    --primary: 217 62% 46%;
+    --secondary: 216 35% 96%;
+    --secondary-foreground: 220 14% 14%;
+    --muted: 215 28% 96%;
+    --muted-foreground: 218 10% 44%;
+    --accent: 214 45% 94%;
+    --accent-foreground: 220 14% 14%;
+    --border: 216 22% 90%;
+    --input: 216 22% 90%;
+    --ring: 217 62% 46%;
+  }
+}
+
+/* 切换主题时的全局平滑过渡（仅切换瞬间生效） */
+html.theme-transition,
+html.theme-transition *,
+html.theme-transition *::before,
+html.theme-transition *::after {
+  transition:
+    background-color 0.35s ease,
+    border-color 0.35s ease,
+    color 0.35s ease,
+    fill 0.35s ease,
+    stroke 0.35s ease,
+    box-shadow 0.35s ease !important;
+}
+
+@layer base {
+  html {
+    -webkit-tap-highlight-color: transparent;
+  }
+  * {
+    @apply border-border;
+  }
+  body {
+    @apply bg-secondary/60 text-foreground antialiased;
+  }
 }
 
 @layer utilities {
   .text-balance {
     text-wrap: balance;
+  }
+}
+
+/* 足迹地图光点 */
+.fp-marker {
+  position: relative;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 18px;
+  height: 18px;
+}
+
+.fp-marker__ring {
+  position: absolute;
+  inset: 0;
+  border-radius: 9999px;
+  background: rgba(245, 197, 107, 0.35);
+  animation: fp-pulse 2.4s ease-out infinite;
+}
+
+.fp-marker__dot {
+  position: relative;
+  width: 9px;
+  height: 9px;
+  border-radius: 9999px;
+  background: #f5c56b;
+  border: 1.5px solid #fff;
+  box-shadow:
+    0 0 6px rgba(245, 197, 107, 0.9),
+    0 0 14px rgba(245, 197, 107, 0.5);
+}
+
+@keyframes fp-pulse {
+  0% {
+    transform: scale(0.6);
+    opacity: 0.9;
+  }
+  70% {
+    transform: scale(2.2);
+    opacity: 0;
+  }
+  100% {
+    transform: scale(2.2);
+    opacity: 0;
+  }
+}
+
+/* 地图上的出行方式标记 */
+.fp-transport {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 26px;
+  height: 26px;
+  border-radius: 9999px;
+  background: rgba(11, 18, 32, 0.82);
+  border: 1px solid rgba(255, 255, 255, 0.25);
+  font-size: 13px;
+  line-height: 1;
+  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.35);
+}
+
+/* 足迹底部抽屉 */
+.fp-sheet {
+  animation: fp-sheet-up 0.28s cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+@keyframes fp-sheet-up {
+  from {
+    transform: translateY(24px);
+    opacity: 0;
+  }
+  to {
+    transform: translateY(0);
+    opacity: 1;
+  }
+}
+
+
+/* 足迹地图自定义 Marker（金色光晕打卡点） */
+.fp-marker {
+  position: relative;
+  display: flex;
+  width: 18px;
+  height: 18px;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+}
+
+.fp-marker__ring {
+  position: absolute;
+  inset: 0;
+  border-radius: 9999px;
+  background: rgba(245, 197, 107, 0.35);
+  animation: fp-pulse 2.4s ease-out infinite;
+}
+
+.fp-marker__dot {
+  position: relative;
+  width: 9px;
+  height: 9px;
+  border-radius: 9999px;
+  background: #f5c56b;
+  border: 1.5px solid #ffffff;
+  box-shadow: 0 0 8px 2px rgba(245, 197, 107, 0.75);
+}
+
+@keyframes fp-pulse {
+  0% {
+    transform: scale(0.45);
+    opacity: 0.9;
+  }
+  70% {
+    transform: scale(1.9);
+    opacity: 0;
+  }
+  100% {
+    transform: scale(1.9);
+    opacity: 0;
   }
 }
