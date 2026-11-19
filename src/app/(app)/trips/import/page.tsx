@@ -38,8 +38,8 @@ export default async function ImportPhotosPage() {
       </Button>
 
       <div className="mb-6">
-        <h1 className="text-2xl font-semibold tracking-tight">导入相册</h1>
-        <p className="mt-1.5 text-sm leading-relaxed text-muted-foreground">
+        <h1 className="page-title">导入相册</h1>
+        <p className="mt-2 text-sm leading-relaxed text-muted-foreground">
           按拍摄时间自动归档到行程，照片只保存在本机。
         </p>
       </div>

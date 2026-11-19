@@ -37,10 +37,10 @@ export function AppSidebar({
   const pathname = usePathname();
 
   return (
-    <aside className="fixed inset-y-0 left-0 z-40 hidden w-64 flex-col bg-[#0B1220] md:flex">
+    <aside className="fixed inset-y-0 left-0 z-40 hidden w-64 flex-col border-r border-white/50 bg-card/65 backdrop-blur-2xl md:flex">
       {/* Logo */}
       <div className="flex h-16 shrink-0 items-center gap-2.5 px-5">
-        <span className="flex h-9 w-9 items-center justify-center rounded-xl bg-white p-1 shadow-sm">
+        <span className="flex h-9 w-9 items-center justify-center rounded-2xl bg-secondary/80 p-1 ring-1 ring-border/60">
           <Image
             src="/brand/bovue-mark.png"
             alt="Bovue"
@@ -51,17 +51,17 @@ export function AppSidebar({
           />
         </span>
         <div className="leading-tight">
-          <p className="text-sm font-semibold tracking-tight text-white">Bovue</p>
-          <p className="text-[11px] text-slate-500">AI 旅行规划</p>
+          <p className="text-sm font-semibold tracking-tight text-foreground">Bovue</p>
+          <p className="text-[11px] text-muted-foreground">AI 旅行规划</p>
         </div>
       </div>
 
       {/* 用户信息 */}
-      <div className="mx-3 mt-2 flex items-center gap-3 rounded-xl bg-white/[0.06] p-3">
+      <div className="mx-3 mt-1 flex items-center gap-3 rounded-2xl border border-border/60 bg-secondary/50 p-3">
         <AvatarPicker avatarStyle={avatarStyle} />
         <div className="min-w-0">
-          <p className="truncate text-sm font-medium text-white">{displayName}</p>
-          <span className="mt-1 inline-flex rounded-full bg-blue-500/15 px-2 py-0.5 text-[10px] font-medium text-blue-300">
+          <p className="truncate text-sm font-medium text-foreground">{displayName}</p>
+          <span className="mt-1 inline-flex rounded-full bg-primary/10 px-2 py-0.5 text-[10px] font-medium text-primary">
             普通用户
           </span>
         </div>
@@ -69,7 +69,7 @@ export function AppSidebar({
 
       {/* 导航 */}
       <nav className="mt-6 flex-1 space-y-1 px-3">
-        <p className="px-3 pb-2 text-[11px] font-medium uppercase tracking-wider text-slate-500">
+        <p className="px-3 pb-2 text-[11px] font-medium uppercase tracking-[0.16em] text-muted-foreground/70">
           导航
         </p>
         {NAV_ITEMS.map((item) => {
@@ -80,19 +80,19 @@ export function AppSidebar({
               key={item.href}
               href={item.href}
               className={cn(
-                "group relative flex items-center gap-3 rounded-lg px-3 py-2.5 text-sm transition-colors",
+                "group relative flex items-center gap-3 rounded-xl px-3 py-2.5 text-sm transition-all duration-250",
                 active
-                  ? "bg-white/10 font-medium text-white"
-                  : "text-slate-400 hover:bg-white/5 hover:text-slate-100",
+                  ? "bg-gradient-to-r from-primary/[0.09] via-primary/[0.04] to-transparent font-medium text-primary"
+                  : "text-muted-foreground hover:bg-accent/60 hover:text-foreground",
               )}
             >
               <span
                 className={cn(
-                  "absolute left-0 top-1/2 h-5 w-0.5 -translate-y-1/2 rounded-full bg-blue-400 transition-opacity",
+                  "absolute left-0 top-1/2 h-5 w-[3px] -translate-y-1/2 rounded-full bg-gradient-to-b from-[hsl(var(--sky))] via-primary to-[hsl(var(--lavender))] transition-all duration-250",
                   active ? "opacity-100" : "opacity-0",
                 )}
               />
-              <Icon className="h-4 w-4 shrink-0" />
+              <Icon className={cn("h-[18px] w-[18px] shrink-0", active && "text-primary")} />
               {item.label}
             </Link>
           );
@@ -100,11 +100,11 @@ export function AppSidebar({
       </nav>
 
       {/* 退出登录 */}
-      <div className="border-t border-white/10 p-3">
+      <div className="border-t border-border/60 p-3">
         <button
           type="button"
           onClick={() => signOut({ callbackUrl: "/login" })}
-          className="flex w-full items-center gap-3 rounded-lg px-3 py-2.5 text-sm text-slate-400 transition-colors hover:bg-white/5 hover:text-rose-300"
+          className="flex w-full items-center gap-3 rounded-xl px-3 py-2.5 text-sm text-muted-foreground transition-all duration-250 hover:bg-destructive/10 hover:text-destructive"
         >
           <LogOut className="h-4 w-4" />
           退出登录

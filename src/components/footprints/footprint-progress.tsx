@@ -40,9 +40,9 @@ function ProgressList({
               {item.count} 次
             </span>
           </div>
-          <div className="h-1.5 w-full overflow-hidden rounded-full bg-secondary">
+          <div className="h-2 w-full overflow-hidden rounded-full bg-secondary/80">
             <div
-              className="h-full rounded-full bg-gradient-to-r from-blue-500 to-indigo-500 transition-[width] duration-500"
+              className="h-full rounded-full bg-gradient-to-r from-[hsl(var(--coral))] via-[hsl(18_88%_68%)] to-[hsl(28_92%_72%)] shadow-[0_0_12px_-2px_hsl(var(--coral)/0.55)] transition-[width] duration-500 ease-out"
               style={{ width: `${Math.round((item.count / max) * 100)}%` }}
             />
           </div>
@@ -59,10 +59,10 @@ export function FootprintProgress({
   years,
 }: FootprintProgressProps) {
   return (
-    <Card className="sticky top-24">
-      <CardHeader className="space-y-0 border-b py-4">
+    <Card className="sticky top-24 border-white/60 bg-card/75 backdrop-blur-md">
+      <CardHeader className="space-y-0 border-b border-border/60 py-4">
         <CardTitle className="flex items-center gap-2 text-base">
-          <Compass className="h-4 w-4 text-primary" />
+          <Compass className="h-4 w-4 text-[hsl(var(--coral))]" />
           足迹进度
         </CardTitle>
         <p className="mt-1 text-xs text-muted-foreground">

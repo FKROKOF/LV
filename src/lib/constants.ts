@@ -26,15 +26,17 @@ export const TRIP_STATUS_META: Record<
 > = {
   generating: {
     label: "生成中",
-    className: "bg-blue-50 text-blue-700 border-blue-200",
+    className:
+      "bg-[hsl(var(--sky)/0.12)] text-[hsl(var(--sky))] border-transparent",
   },
   selected: {
     label: "已生成",
-    className: "bg-emerald-50 text-emerald-700 border-emerald-200",
+    className:
+      "bg-[hsl(var(--mint)/0.13)] text-[hsl(var(--mint))] border-transparent",
   },
   completed: {
     label: "已完成",
-    className: "bg-slate-100 text-slate-600 border-slate-200",
+    className: "bg-muted text-muted-foreground border-transparent",
   },
 };
 
@@ -59,17 +61,19 @@ export function getTripDisplayStatus(status: string, itineraryCount: number) {
   if (status === "completed") {
     return {
       label: "已完成",
-      className: "bg-slate-100 text-slate-600 border-slate-200",
+      className: "bg-muted text-muted-foreground border-transparent",
     };
   }
   if (status === "selected" || itineraryCount > 0) {
     return {
       label: "已生成",
-      className: "bg-emerald-50 text-emerald-700 border-emerald-200",
+      className:
+        "bg-[hsl(var(--mint)/0.13)] text-[hsl(var(--mint))] border-transparent",
     };
   }
   return {
     label: "生成中",
-    className: "bg-blue-50 text-blue-700 border-blue-200",
+    className:
+      "bg-[hsl(var(--sky)/0.12)] text-[hsl(var(--sky))] border-transparent",
   };
 }

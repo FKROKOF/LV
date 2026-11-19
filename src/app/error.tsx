@@ -17,9 +17,9 @@ export default function ErrorPage({
   }, [error]);
 
   return (
-    <div className="flex min-h-screen items-center justify-center bg-secondary/60 px-4">
-      <div className="w-full max-w-md rounded-2xl border bg-background p-7 text-center shadow-sm">
-        <span className="mx-auto flex h-11 w-11 items-center justify-center rounded-full bg-amber-50 text-amber-600">
+    <div className="flex min-h-screen items-center justify-center bg-background px-4">
+      <div className="w-full max-w-md rounded-[24px] border border-border/70 bg-card p-7 text-center shadow-card">
+        <span className="mx-auto flex h-11 w-11 items-center justify-center rounded-2xl bg-[hsl(var(--sun)/0.18)] text-[hsl(35_78%_36%)]">
           <AlertTriangle className="h-5 w-5" />
         </span>
         <h1 className="mt-4 text-lg font-semibold">页面出了点问题</h1>

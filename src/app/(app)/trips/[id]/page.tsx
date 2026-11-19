@@ -121,8 +121,8 @@ export default async function TripDetailPage({
 
       <div className="mt-4 flex flex-wrap items-start justify-between gap-3">
         <div className="min-w-0">
-          <h1 className="text-2xl font-semibold tracking-tight">{trip.title}</h1>
-          <div className="mt-2 flex flex-wrap items-center gap-x-4 gap-y-1 text-sm text-muted-foreground">
+          <h1 className="page-title">{trip.title}</h1>
+          <div className="mt-2.5 flex flex-wrap items-center gap-x-4 gap-y-1.5 text-sm text-muted-foreground">
             {trip.origin ? (
               <span className="flex items-center gap-1.5">
                 <Navigation className="h-4 w-4" />
@@ -164,6 +164,7 @@ export default async function TripDetailPage({
         <TripDetail
           tripId={trip.id}
           tripTitle={trip.title}
+          tripStatus={trip.status}
           startDate={trip.startDate ? trip.startDate.toISOString() : null}
           destination={trip.destination}
           dayPlans={dayPlans}

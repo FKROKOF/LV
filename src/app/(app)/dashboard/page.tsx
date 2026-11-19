@@ -22,6 +22,7 @@ import { TripFilters } from "@/components/trip/trip-filters";
 import { EmptyState } from "@/components/trip/empty-state";
 import { NotificationPanel } from "@/components/dashboard/notification-panel";
 import { TripRowActions } from "@/components/dashboard/trip-row-actions";
+import { PageBackdrop } from "@/components/layout/page-backdrop";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
 import {
@@ -36,10 +37,22 @@ import {
 const STATUS_VALUES = Object.keys(TRIP_STATUS_META) as TripStatus[];
 
 const STAT_TONES = {
-  blue: "bg-blue-50 text-blue-600",
-  emerald: "bg-emerald-50 text-emerald-600",
-  amber: "bg-amber-50 text-amber-600",
-  violet: "bg-violet-50 text-violet-600",
+  blue: {
+    icon: "bg-[hsl(var(--sky)/0.12)] text-[hsl(var(--sky))]",
+    glow: "bg-sky/25",
+  },
+  emerald: {
+    icon: "bg-[hsl(var(--mint)/0.13)] text-[hsl(var(--mint))]",
+    glow: "bg-mint/25",
+  },
+  amber: {
+    icon: "bg-[hsl(var(--sun)/0.18)] text-[hsl(35_78%_36%)]",
+    glow: "bg-sun/30",
+  },
+  violet: {
+    icon: "bg-[hsl(var(--coral)/0.13)] text-[hsl(var(--coral))]",
+    glow: "bg-coral/25",
+  },
 } as const;
 
 export default async function DashboardPage({
@@ -150,31 +163,41 @@ export default async function DashboardPage({
   ];
 
   return (
-    <div className="mx-auto max-w-7xl px-4 py-8 sm:px-6 lg:px-8">
-      <div className="mb-6">
-        <h1 className="text-2xl font-semibold tracking-tight sm:text-3xl">
-          数据概览
-        </h1>
-        <p className="mt-1.5 text-sm text-muted-foreground">
+    <div className="relative isolate mx-auto max-w-7xl px-4 py-8 sm:px-6 lg:px-8">
+      <PageBackdrop variant="map" />
+      <div className="mb-7">
+        <p className="eyebrow">Overview</p>
+        <h1 className="page-title mt-1.5">数据概览</h1>
+        <p className="mt-2 text-sm text-muted-foreground">
           {keyword
             ? `「${keyword}」的搜索结果：${counts.all} 个行程`
             : "欢迎回来，这里是你的行程概况与最近动态"}
         </p>
       </div>
 
-      <div className="grid items-start gap-6 xl:grid-cols-[minmax(0,1fr)_300px]">
+      <div className="grid items-start gap-6 xl:grid-cols-[minmax(0,1fr)_280px]">
         <div className="min-w-0 space-y-5">
           {/* 统计卡片 */}
           <div className="grid grid-cols-2 gap-4 lg:grid-cols-4">
             {stats.map((stat) => {
               const Icon = stat.icon;
               return (
-                <Card key={stat.label}>
-                  <CardContent className="flex items-center gap-3.5 p-4 sm:p-5">
+                <Card
+                  key={stat.label}
+                  className="relative overflow-hidden border-white/60 bg-card/65 backdrop-blur-md transition-all duration-300 hover:-translate-y-0.5 hover:border-white/80 hover:shadow-card-hover"
+                >
+                  <span
+                    className={cn(
+                      "pointer-events-none absolute -right-8 -top-10 h-24 w-24 rounded-full blur-2xl",
+                      stat.tone.glow,
+                    )}
+                    aria-hidden
+                  />
+                  <CardContent className="relative flex items-center gap-3.5 p-4 sm:p-5">
                     <span
                       className={cn(
-                        "flex h-10 w-10 shrink-0 items-center justify-center rounded-xl sm:h-11 sm:w-11",
-                        stat.tone,
+                        "flex h-10 w-10 shrink-0 items-center justify-center rounded-2xl sm:h-11 sm:w-11",
+                        stat.tone.icon,
                       )}
                     >
                       <Icon className="h-5 w-5" />
@@ -183,9 +206,9 @@ export default async function DashboardPage({
                       <p className="truncate text-xs text-muted-foreground">
                         {stat.label}
                       </p>
-                      <p className="mt-0.5 text-2xl font-bold leading-tight tracking-tight tabular-nums">
+                      <p className="mt-1 text-[26px] font-semibold leading-none tracking-tight tabular-nums">
                         {stat.value}
-                        <span className="ml-0.5 text-xs font-normal text-muted-foreground">
+                        <span className="ml-1 text-xs font-normal text-muted-foreground">
                           {stat.suffix}
                         </span>
                       </p>
@@ -229,8 +252,8 @@ export default async function DashboardPage({
               </Card>
             )
           ) : (
-            <Card className="overflow-hidden">
-              <div className="flex flex-wrap items-center justify-between gap-3 border-b px-5 py-4">
+            <Card className="overflow-hidden border-white/60 bg-card/80 backdrop-blur-md">
+              <div className="flex flex-wrap items-center justify-between gap-3 border-b border-border/60 px-5 py-4">
                 <div>
                   <p className="text-sm font-semibold">行程列表</p>
                   <p className="mt-0.5 text-xs text-muted-foreground">
@@ -265,7 +288,7 @@ export default async function DashboardPage({
                       <TableRow key={trip.id}>
                         <TableCell className="pl-5">
                           <div className="flex items-center gap-3">
-                            <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-gradient-to-br from-blue-500 via-indigo-500 to-violet-500 text-sm font-semibold text-white">
+                            <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-gradient-to-br from-primary/15 via-sky/15 to-mint/15 text-sm font-semibold text-primary ring-1 ring-primary/10">
                               {trip.destination.slice(0, 1)}
                             </span>
                             <div className="min-w-0">

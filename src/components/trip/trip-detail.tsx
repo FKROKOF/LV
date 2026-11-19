@@ -15,10 +15,14 @@ import {
   Car,
   Loader2,
   MapPin,
+  Pencil,
+  Plus,
   Route as RouteIcon,
+  Trash2,
   UtensilsCrossed,
 } from "lucide-react";
 import { toast } from "sonner";
+import { revalidateFootprintViews } from "@/app/actions";
 import { AmapMap, type MapPlace } from "@/components/map/amap-map";
 import {
   CheckInDialog,
@@ -26,6 +30,18 @@ import {
 } from "@/components/footprints/check-in-dialog";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+} from "@/components/ui/dialog";
+import {
+  PlaceDialog,
+  type PlaceDialogEditing,
+} from "@/components/trip/place-dialog";
 import type { DayPlan, PlaceCategory } from "@/lib/ai/schema";
 import { formatDistance, formatDuration } from "@/lib/format";
 import { cn } from "@/lib/utils";
@@ -72,22 +88,22 @@ const CATEGORY_META: Record<
   attraction: {
     label: "景点",
     icon: Landmark,
-    className: "bg-blue-50 text-blue-600",
+    className: "bg-[hsl(var(--sky)/0.12)] text-[hsl(var(--sky))]",
   },
   food: {
     label: "餐饮",
     icon: UtensilsCrossed,
-    className: "bg-orange-50 text-orange-600",
+    className: "bg-[hsl(var(--coral)/0.13)] text-[hsl(var(--coral))]",
   },
   transport: {
     label: "交通",
     icon: BusFront,
-    className: "bg-emerald-50 text-emerald-600",
+    className: "bg-[hsl(var(--mint)/0.13)] text-[hsl(var(--mint))]",
   },
   hotel: {
     label: "住宿",
     icon: BedDouble,
-    className: "bg-violet-50 text-violet-600",
+    className: "bg-primary/10 text-primary",
   },
 };
 
@@ -100,6 +116,7 @@ const MODE_OPTIONS: { value: RouteMode; label: string; icon: typeof Footprints }
 export function TripDetail({
   tripId,
   tripTitle,
+  tripStatus,
   startDate,
   destination,
   dayPlans,
@@ -108,6 +125,7 @@ export function TripDetail({
 }: {
   tripId: string;
   tripTitle: string;
+  tripStatus: string;
   startDate: string | null;
   destination: string;
   dayPlans: DayPlan[];
@@ -115,8 +133,21 @@ export function TripDetail({
   checkIns: TripDetailCheckIn[];
 }) {
   const router = useRouter();
+  const [completed, setCompleted] = useState(tripStatus === "completed");
+  const [completePending, setCompletePending] = useState(false);
   const [checkInEditing, setCheckInEditing] = useState<CheckInValues | null>(null);
   const [checkInOpen, setCheckInOpen] = useState(false);
+  const [placeDialog, setPlaceDialog] = useState<
+    | { mode: "create"; dayIndex: number }
+    | { mode: "edit"; dayIndex: number; editing: PlaceDialogEditing }
+    | null
+  >(null);
+  const [deletingPlace, setDeletingPlace] = useState<{
+    id: string;
+    name: string;
+    dayIndex: number;
+  } | null>(null);
+  const [deletePending, setDeletePending] = useState(false);
   const [located, setLocated] = useState<
     Record<string, { lat: number; lng: number; address?: string | null }>
   >({});
@@ -130,6 +161,10 @@ export function TripDetail({
   const [mapOpen, setMapOpen] = useState(true);
   const [center, setCenter] = useState<{ lng: number; lat: number } | null>(null);
   const mapPanelRef = useRef<HTMLDivElement>(null);
+
+  useEffect(() => {
+    setCompleted(tripStatus === "completed");
+  }, [tripStatus]);
 
   // 定位目的地中心点，仅用于地图初始视野
   useEffect(() => {
@@ -292,7 +327,7 @@ export function TripDetail({
     }
   }
 
-  async function loadRoute(dayIndex: number) {
+  async function loadRoute(dayIndex: number, options?: { silent?: boolean }) {
     if (routeLoadingDay) return;
     setRouteLoadingDay(dayIndex);
     setRouteError(null);
@@ -320,13 +355,99 @@ export function TripDetail({
         duration: data.duration,
         points: data.points,
       });
-      setMapOpen(true);
-      mapPanelRef.current?.scrollIntoView({ behavior: "smooth", block: "nearest" });
-      toast.success(`Day ${dayIndex} 路线已生成`);
+      if (!options?.silent) {
+        setMapOpen(true);
+        mapPanelRef.current?.scrollIntoView({ behavior: "smooth", block: "nearest" });
+        toast.success(`Day ${dayIndex} 路线已生成`);
+      }
     } catch {
       toast.error("网络异常，请稍后重试");
     } finally {
       setRouteLoadingDay(null);
+    }
+  }
+
+  /** 手动地点增删改后：刷新服务端数据；若地图正在展示当天路线则静默重取 */
+  function handlePlaceSaved(dayIndex: number) {
+    router.refresh();
+    if (route?.dayIndex === dayIndex) {
+      void loadRoute(dayIndex, { silent: true });
+    }
+  }
+
+  async function handleDeletePlace() {
+    if (!deletingPlace || deletePending) return;
+    setDeletePending(true);
+    const dayIndex = deletingPlace.dayIndex;
+
+    try {
+      const response = await fetch(
+        `/api/trips/${tripId}/places/${deletingPlace.id}`,
+        { method: "DELETE" },
+      );
+      const data = (await response.json().catch(() => null)) as {
+        error?: string;
+      } | null;
+
+      if (!response.ok) {
+        throw new Error(data?.error ?? "删除失败，请稍后重试");
+      }
+
+      toast.success("地点已删除");
+      setDeletingPlace(null);
+      handlePlaceSaved(dayIndex);
+    } catch (error) {
+      toast.error(error instanceof Error ? error.message : "删除失败，请稍后重试");
+    } finally {
+      setDeletePending(false);
+    }
+  }
+
+  async function handleCompleteTrip() {
+    if (completed || completePending) return;
+    setCompletePending(true);
+
+    try {
+      const response = await fetch(`/api/trips/${tripId}/complete`, {
+        method: "POST",
+      });
+      const data = (await response.json().catch(() => null)) as {
+        error?: string;
+        alreadyCompleted?: boolean;
+        created?: number;
+        skipped?: number;
+        unresolved?: string[];
+      } | null;
+
+      if (!response.ok) {
+        throw new Error(data?.error ?? "完成行程失败，请稍后重试");
+      }
+
+      setCompleted(true);
+      await revalidateFootprintViews();
+      router.refresh();
+
+      const created = data?.created ?? 0;
+      const skipped = data?.skipped ?? 0;
+      const unresolved = data?.unresolved ?? [];
+      if (data?.alreadyCompleted) {
+        toast.info("行程已完成，无需重复同步");
+      } else if (unresolved.length > 0) {
+        toast.warning(
+          `行程已完成，新增 ${created} 个足迹，跳过 ${skipped} 个重复地点`,
+          { description: `以下地点未定位，暂未同步：${unresolved.join("、")}` },
+        );
+      } else {
+        toast.success(
+          `行程已完成，新增 ${created} 个足迹，跳过 ${skipped} 个重复地点`,
+        );
+      }
+    } catch (error) {
+      toast.error(
+        error instanceof Error ? error.message : "完成行程失败，请稍后重试",
+      );
+    } finally {
+      setCompletePending(false);
     }
   }
 
@@ -343,20 +464,33 @@ export function TripDetail({
                 </span>
                 {day.theme}
               </h2>
-              <Button
-                type="button"
-                variant="outline"
-                size="sm"
-                onClick={() => loadRoute(day.dayIndex)}
-                disabled={routeLoadingDay !== null}
-              >
-                {routeLoadingDay === day.dayIndex ? (
-                  <Loader2 className="h-3.5 w-3.5 animate-spin" />
-                ) : (
-                  <RouteIcon className="h-3.5 w-3.5" />
-                )}
-                查看当日路线
-              </Button>
+              <div className="flex items-center gap-2">
+                <Button
+                  type="button"
+                  variant="outline"
+                  size="sm"
+                  onClick={() =>
+                    setPlaceDialog({ mode: "create", dayIndex: day.dayIndex })
+                  }
+                >
+                  <Plus className="h-3.5 w-3.5" />
+                  添加地点
+                </Button>
+                <Button
+                  type="button"
+                  variant="outline"
+                  size="sm"
+                  onClick={() => loadRoute(day.dayIndex)}
+                  disabled={routeLoadingDay !== null}
+                >
+                  {routeLoadingDay === day.dayIndex ? (
+                    <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                  ) : (
+                    <RouteIcon className="h-3.5 w-3.5" />
+                  )}
+                  查看当日路线
+                </Button>
+              </div>
             </div>
 
             <ol className="relative mt-4 ml-3 space-y-0 border-l pl-6">
@@ -388,6 +522,46 @@ export function TripDetail({
                             {block.time}
                           </span>
                           <span>{meta.label}</span>
+                          {place ? (
+                            <span className="flex items-center gap-1">
+                              {block.manual ? (
+                              <button
+                                type="button"
+                                onClick={() =>
+                                  setPlaceDialog({
+                                    mode: "edit",
+                                    dayIndex: day.dayIndex,
+                                    editing: {
+                                      placeId: place.id,
+                                      name: block.placeName,
+                                      category: block.placeCategory,
+                                      time: block.time,
+                                      notes: block.notes,
+                                    },
+                                  })
+                                }
+                                className="inline-flex items-center gap-0.5 rounded px-1 py-0.5 text-primary transition-colors hover:bg-primary/10"
+                              >
+                                <Pencil className="h-3 w-3" />
+                                编辑
+                              </button>
+                              ) : null}
+                              <button
+                                type="button"
+                                onClick={() =>
+                                  setDeletingPlace({
+                                    id: place.id,
+                                    name: block.placeName,
+                                    dayIndex: day.dayIndex,
+                                  })
+                                }
+                                className="inline-flex items-center gap-0.5 rounded px-1 py-0.5 text-muted-foreground transition-colors hover:bg-destructive/10 hover:text-destructive"
+                              >
+                                <Trash2 className="h-3 w-3" />
+                                删除
+                              </button>
+                            </span>
+                          ) : null}
                         </div>
 
                         <p className="mt-1 text-sm font-medium leading-relaxed">
@@ -431,10 +605,10 @@ export function TripDetail({
                         type="button"
                         onClick={() => openCheckIn(block, day.dayIndex, place)}
                         className={cn(
-                          "ml-auto inline-flex shrink-0 items-center gap-1.5 rounded-full border px-2.5 py-1 text-xs transition-colors",
+                          "ml-auto inline-flex shrink-0 items-center gap-1.5 rounded-full border px-2.5 py-1 text-xs transition-all duration-250 active:scale-[0.97]",
                           checkIn
-                            ? "border-emerald-200 bg-emerald-50 text-emerald-700 hover:bg-emerald-100"
-                            : "border-input bg-background text-muted-foreground hover:border-primary/40 hover:text-primary",
+                            ? "border-[hsl(var(--mint)/0.25)] bg-[hsl(var(--mint)/0.12)] text-[hsl(var(--mint))] hover:bg-[hsl(var(--mint)/0.18)]"
+                            : "border-border/80 bg-card text-muted-foreground hover:border-primary/35 hover:text-primary",
                         )}
                         title={checkIn ? "查看或追加照片" : "添加照片 / 打卡"}
                       >
@@ -552,6 +726,28 @@ export function TripDetail({
       </aside>
       </div>
 
+      <div className="mt-8 flex flex-col items-center gap-2 border-t pt-6 text-center">
+        <Button
+          type="button"
+          size="lg"
+          className="min-w-40"
+          onClick={handleCompleteTrip}
+          disabled={completed || completePending}
+        >
+          {completePending ? (
+            <Loader2 className="h-4 w-4 animate-spin" />
+          ) : (
+            <CheckCircle2 className="h-4 w-4" />
+          )}
+          {completePending ? "正在同步..." : completed ? "已完成" : "完成行程"}
+        </Button>
+        <p className="text-xs leading-relaxed text-muted-foreground">
+          {completed
+            ? "行程已完成，可在旅行足迹中查看打卡、照片与备注"
+            : "将当前方案的地点、关联照片与备注批量同步至旅行足迹"}
+        </p>
+      </div>
+
       {checkInEditing ? (
         <CheckInDialog
           open={checkInOpen}
@@ -564,6 +760,69 @@ export function TripDetail({
           onSaved={() => router.refresh()}
         />
       ) : null}
+
+      {placeDialog ? (
+        <PlaceDialog
+          open
+          onOpenChange={(open) => {
+            if (!open) setPlaceDialog(null);
+          }}
+          tripId={tripId}
+          dayIndex={placeDialog.dayIndex}
+          dayTheme={
+            dayPlans.find((day) => day.dayIndex === placeDialog.dayIndex)?.theme ??
+            ""
+          }
+          mode={placeDialog.mode}
+          editing={placeDialog.mode === "edit" ? placeDialog.editing : null}
+          blocks={(
+            dayPlans.find((day) => day.dayIndex === placeDialog.dayIndex)
+              ?.timeBlocks ?? []
+          ).map((block) => ({
+            time: block.time,
+            activity: block.activity,
+            placeName: block.placeName,
+            category: block.placeCategory,
+          }))}
+          onSaved={() => handlePlaceSaved(placeDialog.dayIndex)}
+        />
+      ) : null}
+
+      <Dialog
+        open={Boolean(deletingPlace)}
+        onOpenChange={(open) => {
+          if (!open && !deletePending) setDeletingPlace(null);
+        }}
+      >
+        <DialogContent className="sm:max-w-sm">
+          <DialogHeader>
+            <DialogTitle>删除地点</DialogTitle>
+            <DialogDescription>
+              确认从 Day {deletingPlace?.dayIndex} 删除「{deletingPlace?.name}
+              」吗？该地点的打卡记录会作为历史足迹保留。
+            </DialogDescription>
+          </DialogHeader>
+          <DialogFooter className="gap-2 pt-1">
+            <Button
+              type="button"
+              variant="outline"
+              onClick={() => setDeletingPlace(null)}
+              disabled={deletePending}
+            >
+              取消
+            </Button>
+            <Button
+              type="button"
+              variant="destructive"
+              onClick={handleDeletePlace}
+              disabled={deletePending}
+            >
+              {deletePending ? <Loader2 className="h-4 w-4 animate-spin" /> : null}
+              删除
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
     </>
   );
 }

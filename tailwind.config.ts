@@ -12,6 +12,13 @@ const config: Config = {
   		colors: {
   			background: 'hsl(var(--background))',
   			foreground: 'hsl(var(--foreground))',
+  			mint: 'hsl(var(--mint))',
+  			coral: 'hsl(var(--coral))',
+  			sun: 'hsl(var(--sun))',
+  			sky: 'hsl(var(--sky))',
+  			peach: 'hsl(var(--peach))',
+  			lavender: 'hsl(var(--lavender))',
+  			lemon: 'hsl(var(--lemon))',
   			card: {
   				DEFAULT: 'hsl(var(--card))',
   				foreground: 'hsl(var(--card-foreground))'
@@ -64,7 +71,26 @@ const config: Config = {
   		borderRadius: {
   			lg: 'var(--radius)',
   			md: 'calc(var(--radius) - 2px)',
-  			sm: 'calc(var(--radius) - 4px)'
+  			sm: 'calc(var(--radius) - 4px)',
+  			'4xl': '2rem'
+  		},
+  		boxShadow: {
+  			card: 'var(--shadow-card)',
+  			'card-hover': 'var(--shadow-card-hover)'
+  		},
+  		transitionDuration: {
+  			'250': '250ms'
+  		},
+  		fontFamily: {
+  			sans: [
+  				'Inter',
+  				'PingFang SC',
+  				'HarmonyOS Sans SC',
+  				'Noto Sans SC',
+  				'Microsoft YaHei',
+  				'system-ui',
+  				'sans-serif'
+  			]
   		}
   	}
   },

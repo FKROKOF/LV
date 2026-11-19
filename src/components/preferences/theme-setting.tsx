@@ -68,11 +68,20 @@ export function ThemeSetting({ initialTheme }: { initialTheme: string }) {
               disabled={Boolean(pending)}
               aria-pressed={active}
               className={cn(
-                "relative flex items-start gap-3 rounded-xl border p-4 text-left transition-colors disabled:cursor-wait",
-                active ? "border-primary/60 bg-primary/5" : "hover:bg-secondary/50",
+                "group relative flex items-start gap-3 rounded-2xl border p-4 text-left transition-all duration-300 disabled:cursor-wait",
+                active
+                  ? "border-primary/45 bg-primary/[0.04] ring-1 ring-primary/15"
+                  : "border-border/70 bg-card hover:-translate-y-0.5 hover:border-primary/30 hover:shadow-card",
               )}
+              style={
+                active
+                  ? {
+                      backgroundImage: `linear-gradient(135deg, hsl(${option.swatch[1]} / 0.16), hsl(0 0% 100% / 0) 72%)`,
+                    }
+                  : undefined
+              }
             >
-              <span className="flex shrink-0 flex-col gap-1.5 pt-0.5">
+              <span className="flex shrink-0 flex-col gap-2 pt-0.5">
                 <span className="text-base leading-none">{option.emoji}</span>
                 <span className="flex gap-1">
                   {option.swatch.map((color) => (
@@ -92,13 +101,15 @@ export function ThemeSetting({ initialTheme }: { initialTheme: string }) {
                     <Loader2 className="h-3.5 w-3.5 animate-spin text-muted-foreground" />
                   ) : null}
                 </span>
-                <span className="mt-0.5 block text-xs leading-relaxed text-muted-foreground">
+                <span className="mt-1 block text-xs leading-relaxed text-muted-foreground">
                   {option.description}
                 </span>
               </span>
 
               {active ? (
-                <Check className="absolute right-3 top-3 h-4 w-4 text-primary" />
+                <span className="absolute right-3 top-3 flex h-5 w-5 items-center justify-center rounded-full bg-primary text-primary-foreground">
+                  <Check className="h-3 w-3" />
+                </span>
               ) : null}
             </button>
           );

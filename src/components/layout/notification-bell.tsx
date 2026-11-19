@@ -39,15 +39,15 @@ const TYPE_META: Record<
 > = {
   trip_generated: {
     icon: Sparkles,
-    className: "bg-blue-50 text-blue-600",
+    className: "bg-[hsl(var(--sky)/0.12)] text-[hsl(var(--sky))]",
   },
   variant_selected: {
     icon: CircleCheck,
-    className: "bg-emerald-50 text-emerald-600",
+    className: "bg-[hsl(var(--mint)/0.13)] text-[hsl(var(--mint))]",
   },
   system: {
     icon: Megaphone,
-    className: "bg-amber-50 text-amber-600",
+    className: "bg-[hsl(var(--sun)/0.18)] text-[hsl(35_78%_36%)]",
   },
 };
 
@@ -254,7 +254,7 @@ export function NotificationBell() {
         >
           <Bell className="h-5 w-5" />
           {unread > 0 ? (
-            <span className="absolute right-1 top-1 flex h-4 min-w-4 items-center justify-center rounded-full bg-rose-500 px-1 text-[10px] font-semibold leading-none text-white">
+            <span className="absolute right-1 top-1 flex h-4 min-w-4 items-center justify-center rounded-full bg-primary px-1 text-[10px] font-semibold leading-none text-primary-foreground ring-2 ring-card">
               {unread > 9 ? "9+" : unread}
             </span>
           ) : null}

@@ -52,7 +52,7 @@ export function TripSearch({ initialValue = "" }: { initialValue?: string }) {
         value={value}
         onChange={(event) => handleChange(event.target.value)}
         placeholder="搜索旅行名称、城市或出行日期"
-        className="h-11 pl-9 pr-9"
+        className="h-11 rounded-full bg-card/85 pl-10 pr-10 shadow-none"
         aria-label="搜索行程"
       />
       {value ? (
@@ -60,7 +60,7 @@ export function TripSearch({ initialValue = "" }: { initialValue?: string }) {
           type="button"
           onClick={clear}
           aria-label="清空搜索"
-          className="absolute right-2.5 top-1/2 flex h-6 w-6 -translate-y-1/2 items-center justify-center rounded-full text-muted-foreground transition-colors hover:bg-secondary hover:text-foreground"
+          className="absolute right-2.5 top-1/2 flex h-7 w-7 -translate-y-1/2 items-center justify-center rounded-full text-muted-foreground transition-colors duration-250 hover:bg-accent hover:text-foreground"
         >
           <X className="h-3.5 w-3.5" />
         </button>

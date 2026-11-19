@@ -13,6 +13,7 @@ import { TripGallery, type GalleryTrip } from "@/components/trip/trip-gallery";
 import { TripSearch } from "@/components/trip/trip-search";
 import { EmptyState } from "@/components/trip/empty-state";
 import { CreateTripFab } from "@/components/trip/create-trip-fab";
+import { PageBackdrop } from "@/components/layout/page-backdrop";
 import { Button } from "@/components/ui/button";
 
 const STATUS_VALUES = Object.keys(TRIP_STATUS_META) as TripStatus[];
@@ -128,17 +129,19 @@ export default async function TripsPage({
   }));
 
   return (
-    <div className="mx-auto max-w-6xl px-4 py-8 sm:px-6 lg:px-8">
-      <div className="mb-5 flex flex-wrap items-start justify-between gap-3">
+    <div className="relative isolate mx-auto max-w-6xl px-4 py-8 sm:px-6 lg:px-8">
+      <PageBackdrop variant="coast" />
+      <div className="mb-6 flex flex-wrap items-start justify-between gap-3">
         <div>
-          <h1 className="text-2xl font-semibold tracking-tight">我的行程</h1>
-          <p className="mt-1.5 text-sm text-muted-foreground">
+          <p className="eyebrow">My Trips</p>
+          <h1 className="page-title mt-1.5">我的行程</h1>
+          <p className="mt-2 text-sm text-muted-foreground">
             {keyword
               ? `「${keyword}」的搜索结果：${counts.all} 个行程`
               : `共 ${counts.all} 个行程，选择一个继续查看详情`}
           </p>
         </div>
-        <Button asChild variant="outline" size="sm" className="shrink-0">
+        <Button asChild variant="outline" size="sm" className="shrink-0 bg-card/80">
           <Link href="/trips/import">
             <ImagePlus className="h-4 w-4" />
             导入相册
@@ -166,7 +169,7 @@ export default async function TripsPage({
       {trips.length === 0 ? (
         <EmptyState />
       ) : visibleTrips.length === 0 ? (
-        <div className="rounded-xl border bg-card px-6 py-14 text-center">
+        <div className="rounded-[20px] border border-border/70 bg-card px-6 py-14 text-center shadow-card">
           <p className="text-sm font-medium">没有找到匹配的行程</p>
           <p className="mt-1.5 text-xs text-muted-foreground">
             试试其他旅行名称、城市或日期，例如「2026-10」。

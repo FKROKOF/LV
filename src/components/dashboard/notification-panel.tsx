@@ -15,21 +15,30 @@ type NotificationItem = {
 };
 
 const TYPE_META: Record<string, { icon: typeof Sparkles; className: string }> = {
-  trip_generated: { icon: Sparkles, className: "bg-blue-50 text-blue-600" },
-  variant_selected: { icon: CircleCheck, className: "bg-emerald-50 text-emerald-600" },
-  system: { icon: Megaphone, className: "bg-amber-50 text-amber-600" },
+  trip_generated: {
+    icon: Sparkles,
+    className: "bg-[hsl(var(--sky)/0.12)] text-[hsl(var(--sky))]",
+  },
+  variant_selected: {
+    icon: CircleCheck,
+    className: "bg-[hsl(var(--mint)/0.13)] text-[hsl(var(--mint))]",
+  },
+  system: {
+    icon: Megaphone,
+    className: "bg-[hsl(var(--sun)/0.18)] text-[hsl(35_78%_36%)]",
+  },
 };
 
 export function NotificationPanel({ items }: { items: NotificationItem[] }) {
   const unread = items.filter((item) => !item.readAt).length;
 
   return (
-    <Card className="overflow-hidden xl:sticky xl:top-24">
-      <div className="flex items-center justify-between gap-2 border-b px-4 py-3.5">
+    <Card className="overflow-hidden border-white/60 bg-card/70 backdrop-blur-xl xl:sticky xl:top-24">
+      <div className="flex items-center justify-between gap-2 border-b border-border/60 px-4 py-3.5">
         <div className="flex items-center gap-2">
-          <span className="text-sm font-semibold">最近通知</span>
+          <span className="section-title">最近通知</span>
           {unread > 0 ? (
-            <span className="rounded-full bg-rose-500 px-1.5 py-0.5 text-[10px] font-semibold leading-none text-white">
+            <span className="rounded-full bg-sky/[0.12] px-1.5 py-0.5 text-[10px] font-medium leading-none text-[hsl(var(--sky))]">
               {unread}
             </span>
           ) : null}
@@ -59,11 +68,11 @@ export function NotificationPanel({ items }: { items: NotificationItem[] }) {
               <li key={item.id}>
                 <Link
                   href={href}
-                  className="flex gap-2.5 border-b px-4 py-3 transition-colors last:border-b-0 hover:bg-secondary/50"
+                  className="flex gap-2.5 border-b border-border/40 px-4 py-3 transition-colors duration-250 last:border-b-0 hover:bg-accent/40"
                 >
                   <span
                     className={cn(
-                      "mt-0.5 flex h-7 w-7 shrink-0 items-center justify-center rounded-lg",
+                      "mt-0.5 flex h-7 w-7 shrink-0 items-center justify-center rounded-xl",
                       meta.className,
                     )}
                   >
@@ -74,16 +83,16 @@ export function NotificationPanel({ items }: { items: NotificationItem[] }) {
                       <span
                         className={cn(
                           "line-clamp-2 text-xs leading-snug",
-                          item.readAt ? "font-medium" : "font-semibold",
+                          item.readAt ? "font-normal text-muted-foreground" : "font-medium text-foreground",
                         )}
                       >
                         {item.title}
                       </span>
                       {!item.readAt ? (
-                        <span className="mt-1 h-1.5 w-1.5 shrink-0 rounded-full bg-primary" />
+                        <span className="mt-1 h-1.5 w-1.5 shrink-0 rounded-full bg-sky/80" />
                       ) : null}
                     </span>
-                    <span className="mt-1 block text-[11px] text-muted-foreground">
+                    <span className="mt-1 block text-[11px] text-muted-foreground/70">
                       {formatRelativeTime(item.createdAt)}
                     </span>
                   </span>

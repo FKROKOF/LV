@@ -38,8 +38,8 @@ export function BottomNav() {
   const pathname = usePathname();
 
   return (
-    <nav className="fixed inset-x-0 bottom-0 z-40 border-t bg-background/95 pb-[env(safe-area-inset-bottom)] backdrop-blur md:hidden">
-      <div className="mx-auto flex h-16 max-w-md items-stretch justify-around">
+    <nav className="fixed inset-x-0 bottom-0 z-40 border-t border-border/60 bg-card/85 pb-[env(safe-area-inset-bottom)] backdrop-blur-xl md:hidden">
+      <div className="mx-auto flex h-16 max-w-md items-stretch justify-around px-3">
         {ITEMS.map((item) => {
           const active = item.active(pathname);
           const Icon = item.icon;
@@ -48,11 +48,18 @@ export function BottomNav() {
               key={item.href}
               href={item.href}
               className={cn(
-                "flex flex-1 flex-col items-center justify-center gap-1 text-xs transition-colors",
+                "flex flex-1 flex-col items-center justify-center gap-1 text-[11px] transition-all duration-250",
                 active ? "text-primary" : "text-muted-foreground hover:text-foreground",
               )}
             >
-              <Icon className="h-5 w-5" />
+              <span
+                className={cn(
+                  "flex h-8 w-12 items-center justify-center rounded-full transition-all duration-250",
+                  active ? "bg-primary/10" : "bg-transparent",
+                )}
+              >
+                <Icon className="h-[19px] w-[19px]" />
+              </span>
               {item.label}
             </Link>
           );

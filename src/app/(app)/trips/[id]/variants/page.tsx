@@ -66,10 +66,8 @@ export default async function VariantsPage({
       </Button>
 
       <div className="mb-7">
-        <h1 className="text-2xl font-semibold tracking-tight sm:text-3xl">
-          {trip.title}
-        </h1>
-        <div className="mt-2 flex flex-wrap items-center gap-x-4 gap-y-1 text-sm text-muted-foreground">
+        <h1 className="page-title">{trip.title}</h1>
+        <div className="mt-2.5 flex flex-wrap items-center gap-x-4 gap-y-1 text-sm text-muted-foreground">
           <span className="flex items-center gap-1.5">
             <MapPin className="h-4 w-4" />
             {trip.destination}

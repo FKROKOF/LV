@@ -3,6 +3,7 @@
 /* eslint-disable @next/next/no-img-element */
 
 import { useEffect, useRef, useState } from "react";
+import Image from "next/image";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import {
@@ -26,6 +27,7 @@ import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSepara
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { getTripStatusMeta } from "@/lib/constants";
+import { resolveCityCover } from "@/lib/covers";
 import { formatDate } from "@/lib/format";
 import { getPhotoBlob } from "@/lib/photo-store";
 import { cn } from "@/lib/utils";
@@ -52,6 +54,18 @@ const TRANSPORT_META: Record<string, { label: string; icon: typeof Plane }> = {
 };
 
 const ACTION_WIDTH = 128;
+
+const GRADIENTS = [
+  "trip-gradient-a",
+  "trip-gradient-b",
+  "trip-gradient-c",
+  "trip-gradient-d",
+] as const;
+
+function pickGradient(id: string) {
+  const seed = id.charCodeAt(id.length - 1) + id.charCodeAt(0);
+  return GRADIENTS[seed % GRADIENTS.length];
+}
 
 function useCoverUrl(key: string | null) {
   const [url, setUrl] = useState<string | null>(null);
@@ -85,9 +99,14 @@ function useCoverUrl(key: string | null) {
 function TripGalleryCard({ trip }: { trip: GalleryTrip }) {
   const router = useRouter();
   const coverUrl = useCoverUrl(trip.coverKey);
+  const cityCoverSrc = resolveCityCover(trip.destination);
+  const [cityCoverFailed, setCityCoverFailed] = useState(false);
+  const hasCityCover = Boolean(cityCoverSrc) && !cityCoverFailed;
+  const hasImageCover = hasCityCover || Boolean(coverUrl);
   const status = getTripStatusMeta(trip.status);
   const transport = TRANSPORT_META[trip.transportMode];
   const TransportIcon = transport?.icon;
+  const gradient = pickGradient(trip.id);
 
   const [offset, setOffset] = useState(0);
   const [dragging, setDragging] = useState(false);
@@ -192,7 +211,7 @@ function TripGalleryCard({ trip }: { trip: GalleryTrip }) {
 
   return (
     <div
-      className="relative overflow-hidden rounded-xl"
+      className="group relative overflow-hidden rounded-[20px]"
       onContextMenu={(event) => {
         event.preventDefault();
         setMenuOpen(true);
@@ -205,7 +224,7 @@ function TripGalleryCard({ trip }: { trip: GalleryTrip }) {
             setOffset(0);
             openEdit();
           }}
-          className="flex flex-1 flex-col items-center justify-center gap-1 bg-blue-500 text-xs font-medium text-white"
+          className="flex flex-1 flex-col items-center justify-center gap-1 bg-primary text-xs font-medium text-primary-foreground transition-colors duration-250 hover:bg-primary/90"
         >
           <Pencil className="h-4 w-4" />
           编辑
@@ -216,7 +235,7 @@ function TripGalleryCard({ trip }: { trip: GalleryTrip }) {
             setOffset(0);
             setDeleting(true);
           }}
-          className="flex flex-1 flex-col items-center justify-center gap-1 bg-rose-500 text-xs font-medium text-white"
+          className="flex flex-1 flex-col items-center justify-center gap-1 bg-[hsl(var(--coral))] text-xs font-medium text-white transition-colors duration-250 hover:bg-[hsl(var(--coral)/0.9)]"
         >
           <Trash2 className="h-4 w-4" />
           删除
@@ -245,25 +264,59 @@ function TripGalleryCard({ trip }: { trip: GalleryTrip }) {
           }}
           className="block"
         >
-          <Card className="overflow-hidden transition-shadow hover:shadow-md">
-            <div className="relative h-40 w-full overflow-hidden bg-gradient-to-br from-blue-500 via-indigo-500 to-violet-500">
-              {coverUrl ? (
+          <Card className="overflow-hidden transition-all duration-300 group-hover:-translate-y-1 group-hover:border-primary/30 group-hover:shadow-card-hover">
+            <div
+              className={cn(
+                "relative h-40 w-full overflow-hidden",
+                hasImageCover ? "bg-secondary" : gradient,
+              )}
+            >
+              {hasCityCover ? (
+                <Image
+                  src={cityCoverSrc as string}
+                  alt={`${trip.destination}城市地标风景`}
+                  fill
+                  sizes="(max-width: 640px) 100vw, (max-width: 1280px) 50vw, 33vw"
+                  className="object-cover transition-transform duration-300 group-hover:scale-[1.02]"
+                  onError={() => setCityCoverFailed(true)}
+                />
+              ) : coverUrl ? (
                 <img
                   src={coverUrl}
                   alt={trip.destination}
-                  className="h-full w-full object-cover"
+                  className="h-full w-full object-cover transition-transform duration-300 group-hover:scale-[1.02]"
                 />
               ) : (
-                <span className="flex h-full items-center justify-center text-4xl font-semibold text-white/90">
+                <>
+                  <span className="pointer-events-none absolute -right-6 -top-8 h-24 w-24 rounded-full bg-white/50 blur-2xl" aria-hidden />
+                  <span className="pointer-events-none absolute -bottom-10 left-10 h-20 w-20 rounded-full bg-white/40 blur-2xl" aria-hidden />
+                  <span className="relative flex h-full items-center justify-center text-4xl font-semibold text-primary/45">
+                    {trip.destination.slice(0, 1)}
+                  </span>
+                </>
+              )}
+              <div
+                className={cn(
+                  "absolute inset-0",
+                  hasImageCover
+                    ? "bg-gradient-to-t from-[#0B1220]/55 via-[#0B1220]/18 to-[#0B1220]/0"
+                    : "bg-gradient-to-t from-[#0B1220]/65 via-[#0B1220]/25 to-transparent",
+                )}
+                aria-hidden
+              />
+              {hasCityCover ? (
+                <span
+                  className="pointer-events-none absolute inset-0 flex items-center justify-center text-4xl font-semibold tracking-wide text-white/30 drop-shadow-sm"
+                  aria-hidden
+                >
                   {trip.destination.slice(0, 1)}
                 </span>
-              )}
-              <div className="absolute inset-x-0 bottom-0 h-20 bg-gradient-to-t from-black/50 to-transparent" />
+              ) : null}
 
               <div className="absolute left-3 top-3">
                 <span
                   className={cn(
-                    "rounded-full px-2 py-0.5 text-[11px] font-medium",
+                    "rounded-full !bg-white/85 px-2 py-0.5 text-[11px] font-medium shadow-sm ring-1 ring-white/50 backdrop-blur",
                     status.className,
                   )}
                 >
@@ -273,7 +326,7 @@ function TripGalleryCard({ trip }: { trip: GalleryTrip }) {
 
               <div className="absolute inset-x-3 bottom-3 flex items-end justify-between gap-2">
                 <div className="min-w-0">
-                  <h3 className="truncate text-base font-semibold text-white drop-shadow">
+                  <h3 className="truncate text-[15px] font-semibold leading-snug tracking-tight text-white drop-shadow">
                     {trip.title}
                   </h3>
                   <p className="mt-0.5 flex items-center gap-1 text-[11px] text-white/85">
@@ -292,9 +345,9 @@ function TripGalleryCard({ trip }: { trip: GalleryTrip }) {
               </div>
             </div>
 
-            <div className="space-y-2 p-4">
+            <div className="space-y-2.5 border-t border-border/60 p-4">
               <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-xs text-muted-foreground">
-                <span className="flex items-center gap-1">
+                <span className="flex items-center gap-1.5">
                   <CalendarDays className="h-3.5 w-3.5" />
                   {trip.startDate
                     ? `${formatDate(trip.startDate)}${
@@ -302,17 +355,17 @@ function TripGalleryCard({ trip }: { trip: GalleryTrip }) {
                       }`
                     : `${trip.days} 天`}
                 </span>
-                <span className="flex items-center gap-1">
+                <span className="flex items-center gap-1.5">
                   <Route className="h-3.5 w-3.5" />
                   {trip.distance > 0 ? `${trip.distance} km` : "里程未记录"}
                 </span>
               </div>
-              <div className="flex items-center gap-3 text-xs text-muted-foreground">
+              <div className="flex items-center gap-3 text-[11px] text-muted-foreground">
                 <span>{trip.stationCount} 个站点</span>
                 <span>{trip.photoCount} 张照片</span>
-                <span className="ml-auto flex items-center gap-0.5 font-medium text-primary">
+                <span className="ml-auto flex items-center gap-0.5 font-medium text-primary/80 transition-colors group-hover:text-primary">
                   查看详情
-                  <ChevronRight className="h-3.5 w-3.5" />
+                  <ChevronRight className="h-3.5 w-3.5 transition-transform duration-300 group-hover:translate-x-0.5" />
                 </span>
               </div>
             </div>
@@ -327,7 +380,7 @@ function TripGalleryCard({ trip }: { trip: GalleryTrip }) {
                 variant="secondary"
                 size="icon"
                 aria-label="行程操作"
-                className="h-8 w-8 rounded-full bg-background/85 text-foreground backdrop-blur hover:bg-background"
+                className="h-8 w-8 rounded-full bg-white/60 text-foreground backdrop-blur transition-colors duration-250 hover:bg-white/85"
               >
                 <MoreHorizontal className="h-4 w-4" />
               </Button>
@@ -437,7 +490,7 @@ function TripGalleryCard({ trip }: { trip: GalleryTrip }) {
                       transportMode: event.target.value,
                     }))
                   }
-                  className="h-10 w-full rounded-md border border-input bg-background px-3 text-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                  className="h-10 w-full rounded-xl border border-input bg-card px-3 text-sm transition-colors duration-250 hover:border-primary/30 focus-visible:border-primary/50 focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-primary/10"
                 >
                   <option value="">未设置</option>
                   <option value="plane">飞机</option>

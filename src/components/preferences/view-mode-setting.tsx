@@ -65,18 +65,22 @@ export function ViewModeSetting({ initialMode }: { initialMode: string }) {
             onClick={() => change(option.value)}
             disabled={Boolean(pending)}
             className={cn(
-              "relative flex items-start gap-3 rounded-xl border p-4 text-left transition-colors disabled:cursor-wait",
+              "group relative flex items-start gap-3 rounded-2xl border p-4 text-left transition-all duration-300 disabled:cursor-wait",
               active
-                ? "border-primary/60 bg-primary/5"
-                : "hover:bg-secondary/50",
+                ? option.value === "footprint"
+                  ? "border-[hsl(var(--sky)/0.5)] bg-[hsl(var(--sky)/0.08)] ring-1 ring-[hsl(var(--sky)/0.18)]"
+                  : "border-[hsl(var(--lavender)/0.55)] bg-[hsl(var(--lavender)/0.12)] ring-1 ring-[hsl(var(--lavender)/0.2)]"
+                : "border-border/70 bg-card hover:-translate-y-0.5 hover:border-primary/30 hover:shadow-card",
             )}
           >
             <span
               className={cn(
-                "flex h-9 w-9 shrink-0 items-center justify-center rounded-lg",
+                "flex h-9 w-9 shrink-0 items-center justify-center rounded-xl transition-colors duration-250",
                 active
-                  ? "bg-primary text-primary-foreground"
-                  : "bg-secondary text-muted-foreground",
+                  ? option.value === "footprint"
+                    ? "bg-[hsl(var(--sky)/0.14)] text-[hsl(var(--sky))]"
+                    : "bg-[hsl(var(--lavender)/0.2)] text-[hsl(262_52%_55%)]"
+                  : "bg-secondary text-muted-foreground group-hover:bg-accent group-hover:text-accent-foreground",
               )}
             >
               <Icon className="h-4 w-4" />
@@ -88,12 +92,21 @@ export function ViewModeSetting({ initialMode }: { initialMode: string }) {
                   <Loader2 className="h-3.5 w-3.5 animate-spin text-muted-foreground" />
                 ) : null}
               </span>
-              <span className="mt-0.5 block text-xs leading-relaxed text-muted-foreground">
+              <span className="mt-1 block text-xs leading-relaxed text-muted-foreground">
                 {option.description}
               </span>
             </span>
             {active ? (
-              <Check className="absolute right-3 top-3 h-4 w-4 text-primary" />
+              <span
+                className={cn(
+                  "absolute right-3 top-3 flex h-5 w-5 items-center justify-center rounded-full text-white",
+                  option.value === "footprint"
+                    ? "bg-[hsl(var(--sky))]"
+                    : "bg-[hsl(var(--lavender))]",
+                )}
+              >
+                <Check className="h-3 w-3" />
+              </span>
             ) : null}
           </button>
         );

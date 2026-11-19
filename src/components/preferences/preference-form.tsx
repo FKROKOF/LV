@@ -11,6 +11,52 @@ import {
 import { cn } from "@/lib/utils";
 import { Button } from "@/components/ui/button";
 
+type Tone = {
+  active: string;
+  icon: string;
+  check: string;
+};
+
+/** 每个偏好对应的辅助色，选中时边框 / 图标 / 勾选同步变色 */
+const TONES: Record<string, Tone> = {
+  nature: {
+    active:
+      "border-[hsl(var(--mint)/0.5)] bg-[hsl(var(--mint)/0.10)] shadow-[0_10px_24px_-20px_hsl(var(--mint)/0.8)] ring-1 ring-[hsl(var(--mint)/0.18)]",
+    icon: "bg-[hsl(var(--mint)/0.16)] text-[hsl(var(--mint))]",
+    check: "bg-[hsl(var(--mint))] text-white",
+  },
+  culture: {
+    active:
+      "border-[hsl(var(--lavender)/0.55)] bg-[hsl(var(--lavender)/0.14)] shadow-[0_10px_24px_-20px_hsl(var(--lavender)/0.9)] ring-1 ring-[hsl(var(--lavender)/0.22)]",
+    icon: "bg-[hsl(var(--lavender)/0.2)] text-[hsl(262_52%_55%)]",
+    check: "bg-[hsl(var(--lavender))] text-white",
+  },
+  food: {
+    active:
+      "border-[hsl(var(--coral)/0.5)] bg-[hsl(var(--coral)/0.09)] shadow-[0_10px_24px_-20px_hsl(var(--coral)/0.85)] ring-1 ring-[hsl(var(--coral)/0.18)]",
+    icon: "bg-[hsl(var(--coral)/0.14)] text-[hsl(var(--coral))]",
+    check: "bg-[hsl(var(--coral))] text-white",
+  },
+  family: {
+    active:
+      "border-[hsl(var(--lemon)/0.65)] bg-[hsl(var(--lemon)/0.16)] shadow-[0_10px_24px_-20px_hsl(var(--lemon)/0.9)] ring-1 ring-[hsl(var(--lemon)/0.24)]",
+    icon: "bg-[hsl(var(--lemon)/0.26)] text-[hsl(38_72%_36%)]",
+    check: "bg-[hsl(41_88%_52%)] text-white",
+  },
+  photo: {
+    active:
+      "border-[hsl(var(--sky)/0.5)] bg-[hsl(var(--sky)/0.09)] shadow-[0_10px_24px_-20px_hsl(var(--sky)/0.8)] ring-1 ring-[hsl(var(--sky)/0.18)]",
+    icon: "bg-[hsl(var(--sky)/0.14)] text-[hsl(var(--sky))]",
+    check: "bg-[hsl(var(--sky))] text-white",
+  },
+  relax: {
+    active:
+      "border-[hsl(var(--peach)/0.7)] bg-[hsl(var(--peach)/0.16)] shadow-[0_10px_24px_-20px_hsl(var(--peach)/0.95)] ring-1 ring-[hsl(var(--peach)/0.26)]",
+    icon: "bg-[hsl(var(--peach)/0.3)] text-[hsl(18_68%_45%)]",
+    check: "bg-[hsl(18_82%_62%)] text-white",
+  },
+};
+
 export function PreferenceForm() {
   const [selected, setSelected] = useState<string[]>([]);
   const [hydrated, setHydrated] = useState(false);
@@ -53,6 +99,7 @@ export function PreferenceForm() {
         {PREFERENCE_OPTIONS.map((option) => {
           const active = selected.includes(option.id);
           const Icon = option.icon;
+          const tone = TONES[option.id] ?? TONES.photo;
           return (
             <button
               key={option.id}
@@ -60,21 +107,28 @@ export function PreferenceForm() {
               onClick={() => toggle(option.id)}
               aria-pressed={active}
               className={cn(
-                "relative flex flex-col items-start gap-2 rounded-xl border p-4 text-left transition-all",
+                "group relative flex flex-col items-start gap-2 rounded-2xl border p-4 text-left transition-all duration-300",
                 active
-                  ? "border-primary bg-primary/5 shadow-sm"
-                  : "bg-card hover:border-primary/40 hover:shadow-sm",
+                  ? tone.active
+                  : "border-border/70 bg-card hover:-translate-y-0.5 hover:border-primary/30 hover:shadow-card",
               )}
             >
               {active ? (
-                <span className="absolute right-3 top-3 flex h-5 w-5 items-center justify-center rounded-full bg-primary text-primary-foreground">
+                <span
+                  className={cn(
+                    "absolute right-3 top-3 flex h-5 w-5 items-center justify-center rounded-full",
+                    tone.check,
+                  )}
+                >
                   <Check className="h-3 w-3" />
                 </span>
               ) : null}
               <span
                 className={cn(
-                  "flex h-9 w-9 items-center justify-center rounded-lg",
-                  active ? "bg-primary/10 text-primary" : "bg-secondary text-muted-foreground",
+                  "flex h-9 w-9 items-center justify-center rounded-xl transition-colors duration-250",
+                  active
+                    ? tone.icon
+                    : "bg-secondary text-muted-foreground group-hover:bg-accent group-hover:text-accent-foreground",
                 )}
               >
                 <Icon className="h-4 w-4" />
@@ -86,11 +140,11 @@ export function PreferenceForm() {
         })}
       </div>
 
-      <div className="flex flex-wrap items-center justify-between gap-3 border-t pt-4">
+      <div className="flex flex-wrap items-center justify-between gap-3 border-t border-border/60 pt-4">
         <p className="text-xs text-muted-foreground">
           已选择 {selected.length} 项，偏好仅保存在当前浏览器
         </p>
-        <Button type="button" onClick={save} disabled={!hydrated || saving}>
+        <Button type="button" onClick={save} disabled={!hydrated || saving} className="btn-coral">
           {saving ? <Loader2 className="h-4 w-4 animate-spin" /> : null}
           保存偏好
         </Button>

@@ -61,7 +61,7 @@ export function TripCardActions({
             variant="ghost"
             size="icon"
             aria-label="行程操作"
-            className="h-8 w-8 text-muted-foreground"
+            className="h-8 w-8 bg-white/55 text-muted-foreground backdrop-blur transition-colors duration-250 hover:bg-white/80 hover:text-foreground"
           >
             <MoreHorizontal className="h-4 w-4" />
           </Button>

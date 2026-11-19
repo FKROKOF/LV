@@ -34,17 +34,15 @@ export function TripFilters({
             href={query ? `${basePath}?${query}` : basePath}
             scroll={false}
             className={cn(
-              "flex shrink-0 items-center gap-1.5 rounded-full border px-3.5 py-1.5 text-sm transition-colors",
-              active
-                ? "border-primary bg-primary text-primary-foreground"
-                : "bg-background text-muted-foreground hover:border-primary/40 hover:text-foreground",
+              "chip shrink-0 gap-1.5 px-3.5 py-1.5 text-[13px] transition-all duration-250",
+              active ? "chip-active" : "",
             )}
           >
             {filter.label}
             <span
               className={cn(
-                "rounded-full px-1.5 text-xs tabular-nums",
-                active ? "bg-white/20" : "bg-secondary",
+                "rounded-full px-1.5 py-0.5 text-[11px] tabular-nums",
+                active ? "bg-white/25 text-primary-foreground" : "bg-muted/80 text-muted-foreground",
               )}
             >
               {counts[filter.value]}

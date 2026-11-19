@@ -27,9 +27,18 @@ type NotificationItem = {
 };
 
 const TYPE_META: Record<string, { icon: typeof Sparkles; className: string }> = {
-  trip_generated: { icon: Sparkles, className: "bg-blue-50 text-blue-600" },
-  variant_selected: { icon: CircleCheck, className: "bg-emerald-50 text-emerald-600" },
-  system: { icon: Megaphone, className: "bg-amber-50 text-amber-600" },
+  trip_generated: {
+    icon: Sparkles,
+    className: "bg-[hsl(var(--sky)/0.12)] text-[hsl(var(--sky))]",
+  },
+  variant_selected: {
+    icon: CircleCheck,
+    className: "bg-[hsl(var(--mint)/0.13)] text-[hsl(var(--mint))]",
+  },
+  system: {
+    icon: Megaphone,
+    className: "bg-[hsl(var(--sun)/0.18)] text-[hsl(35_78%_36%)]",
+  },
 };
 
 export function NotificationList() {
@@ -106,8 +115,8 @@ export function NotificationList() {
   }
 
   return (
-    <Card>
-      <div className="flex items-center justify-between gap-3 border-b px-5 py-4">
+    <Card className="overflow-hidden border-white/60 bg-card/75 backdrop-blur-md">
+      <div className="flex items-center justify-between gap-3 border-b border-border/60 px-5 py-4">
         <div>
           <p className="text-sm font-medium">
             {unread > 0 ? `${unread} 条未读消息` : "全部消息已读"}
@@ -120,6 +129,7 @@ export function NotificationList() {
           type="button"
           variant="outline"
           size="sm"
+          className="bg-card/80"
           onClick={markAllRead}
           disabled={unread === 0 || markingAll}
         >
@@ -158,37 +168,44 @@ export function NotificationList() {
                   type="button"
                   onClick={() => openItem(item)}
                   className={cn(
-                    "flex w-full gap-3 border-b px-5 py-4 text-left transition-colors last:border-b-0 hover:bg-secondary/60",
-                    !item.readAt && "bg-primary/[0.03]",
+                    "group relative flex w-full gap-3 border-b border-border/40 px-5 py-4 text-left transition-colors duration-250 last:border-b-0 hover:bg-sky/[0.06]",
+                    !item.readAt && "bg-sky/[0.04]",
                   )}
                 >
+                  {!item.readAt ? (
+                    <span className="absolute left-0 top-4 bottom-4 w-[3px] rounded-r-full bg-sky/70" />
+                  ) : null}
                   <span
                     className={cn(
-                      "mt-0.5 flex h-9 w-9 shrink-0 items-center justify-center rounded-lg",
+                      "mt-0.5 flex h-9 w-9 shrink-0 items-center justify-center rounded-xl",
                       meta.className,
                     )}
                   >
                     <Icon className="h-4 w-4" />
                   </span>
                   <span className="min-w-0 flex-1">
-                    <span className="flex items-start justify-between gap-2">
+                    <span className="flex items-start justify-between gap-3">
                       <span
                         className={cn(
                           "text-sm leading-snug",
-                          item.readAt ? "font-medium" : "font-semibold",
+                          item.readAt
+                            ? "font-normal text-muted-foreground"
+                            : "font-medium text-foreground",
                         )}
                       >
                         {item.title}
                       </span>
-                      {!item.readAt ? (
-                        <span className="mt-1.5 h-1.5 w-1.5 shrink-0 rounded-full bg-primary" />
-                      ) : null}
+                      <span className="mt-0.5 shrink-0 text-[11px] tabular-nums text-muted-foreground/65">
+                        {formatRelativeTime(item.createdAt)}
+                      </span>
                     </span>
-                    <span className="mt-1 block text-xs leading-relaxed text-muted-foreground">
+                    <span
+                      className={cn(
+                        "mt-1 block text-xs leading-relaxed",
+                        item.readAt ? "text-muted-foreground/70" : "text-muted-foreground",
+                      )}
+                    >
                       {item.content}
-                    </span>
-                    <span className="mt-1.5 block text-[11px] text-muted-foreground/80">
-                      {formatRelativeTime(item.createdAt)}
                     </span>
                   </span>
                 </button>

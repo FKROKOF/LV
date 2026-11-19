@@ -27,9 +27,9 @@ const CHINA_CENTER: [number, number] = [104.2, 35.8];
 const CHINA_ZOOM = 4;
 
 const ROUTE_COLORS: Record<string, string> = {
-  plane: "#818CF8",
+  plane: "#38BDF8",
   train: "#34D399",
-  car: "#FBBF24",
+  car: "#FB923C",
 };
 
 function formatDistance(value: number) {
@@ -50,6 +50,8 @@ export function FootprintsMap({
 }) {
   const containerRef = useRef<HTMLDivElement>(null);
   const mapRef = useRef<any>(null);
+  const amapRef = useRef<any>(null);
+  const overlaysRef = useRef<any[]>([]);
   const selectRef = useRef(onSelect);
   const [status, setStatus] = useState<Status>("loading");
   const [retryToken, setRetryToken] = useState(0);
@@ -82,56 +84,11 @@ export function FootprintsMap({
           mapStyle: "amap://styles/dark",
         });
         mapRef.current = map;
+        amapRef.current = AMap;
 
         AMap.plugin(["AMap.Scale", "AMap.ToolBar"], () => {
           map.addControl(new AMap.Scale({ position: "LB" }));
           map.addControl(new AMap.ToolBar({ position: "RB" }));
-        });
-
-        routes.forEach((route) => {
-          if (route.path.length < 2) return;
-          const color = ROUTE_COLORS[route.transportMode] ?? "#60A5FA";
-
-          const polyline = new AMap.Polyline({
-            path: route.path,
-            strokeColor: color,
-            strokeWeight: 3,
-            strokeOpacity: 0.65,
-            strokeStyle: "dashed",
-            lineJoin: "round",
-            zIndex: 60,
-          });
-          map.add(polyline);
-
-          const transport = TRANSPORT_META[route.transportMode];
-          if (transport) {
-            const middle =
-              route.path[Math.floor((route.path.length - 1) / 2)];
-            const label = new AMap.Marker({
-              position: middle,
-              anchor: "center",
-              clickable: false,
-              zIndex: 110,
-              content: `<div class="fp-transport" title="${transport.label}">${transport.emoji}</div>`,
-            });
-            map.add(label);
-          }
-        });
-
-        places.forEach((place) => {
-          const marker = new AMap.Marker({
-            position: [place.lng, place.lat],
-            anchor: "center",
-            title: place.name,
-            zIndex: 120,
-            content: `<div class="fp-marker"><span class="fp-marker__ring"></span><span class="fp-marker__dot"></span></div>`,
-          });
-
-          marker.on("click", () => {
-            selectRef.current(place);
-          });
-
-          map.add(marker);
         });
 
         setStatus("ready");
@@ -142,12 +99,82 @@ export function FootprintsMap({
 
     return () => {
       cancelled = true;
+      overlaysRef.current = [];
       mapRef.current?.destroy?.();
       mapRef.current = null;
+      amapRef.current = null;
     };
-    // places/routes 在服务端渲染后保持稳定，仅在重试时重建地图
-    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [retryToken]);
+
+  // 足迹数据变化时清除旧 overlay 并重绘，保证地图与服务端数据同步
+  useEffect(() => {
+    const AMap = amapRef.current;
+    const map = mapRef.current;
+    if (status !== "ready" || !AMap || !map) return;
+
+    const overlays: any[] = [];
+
+    routes.forEach((route) => {
+      if (route.path.length < 2) return;
+      const color = ROUTE_COLORS[route.transportMode] ?? "#60A5FA";
+
+      const polyline = new AMap.Polyline({
+        path: route.path,
+        strokeColor: color,
+        strokeWeight: 3,
+        strokeOpacity: 0.65,
+        strokeStyle: "dashed",
+        lineJoin: "round",
+        zIndex: 60,
+      });
+      map.add(polyline);
+      overlays.push(polyline);
+
+      const transport = TRANSPORT_META[route.transportMode];
+      if (transport) {
+        const middle = route.path[Math.floor((route.path.length - 1) / 2)];
+        const label = new AMap.Marker({
+          position: middle,
+          anchor: "center",
+          clickable: false,
+          zIndex: 110,
+          content: `<div class="fp-transport" title="${transport.label}">${transport.emoji}</div>`,
+        });
+        map.add(label);
+        overlays.push(label);
+      }
+    });
+
+    places.forEach((place) => {
+      const marker = new AMap.Marker({
+        position: [place.lng, place.lat],
+        anchor: "center",
+        title: place.name,
+        zIndex: 120,
+        content: `<div class="fp-marker"><span class="fp-marker__ring"></span><span class="fp-marker__dot"></span></div>`,
+      });
+
+      marker.on("click", () => {
+        selectRef.current(place);
+      });
+
+      map.add(marker);
+      overlays.push(marker);
+    });
+
+    overlaysRef.current = overlays;
+
+    return () => {
+      overlays.forEach((overlay) => {
+        try {
+          overlay.setMap(null);
+        } catch {
+          // 地图已销毁时忽略
+        }
+      });
+      if (overlaysRef.current === overlays) overlaysRef.current = [];
+    };
+  }, [places, routes, status]);
 
   function fitAll() {
     mapRef.current?.setFitView?.(undefined, false, [64, 64, 64, 64]);
@@ -158,43 +185,44 @@ export function FootprintsMap({
   }
 
   return (
-    <Card className="overflow-hidden">
-      <CardHeader className="flex-row flex-wrap items-center justify-between gap-2 space-y-0 border-b py-4">
+    <Card className="gradient-frame overflow-hidden border-border/60">
+      <CardHeader className="flex-row flex-wrap items-center justify-between gap-2 space-y-0 border-b border-border/60 py-4">
         <CardTitle className="flex items-center gap-2 text-base">
           足迹地图
-          <span className="rounded-full bg-secondary px-2 py-0.5 text-[11px] font-normal text-muted-foreground">
+          <span className="rounded-full bg-secondary/80 px-2 py-0.5 text-[11px] font-normal text-muted-foreground">
             {places.length} 个足迹点
           </span>
         </CardTitle>
-        <div className="flex items-center gap-1.5">
+        <div className="flex items-center gap-1">
           <Button
             type="button"
-            variant="outline"
-            size="sm"
-            className="h-7 px-2.5 text-xs"
+            variant="ghost"
+            size="icon"
+            className="h-8 w-8 text-muted-foreground"
             onClick={fitAll}
             disabled={status !== "ready" || places.length === 0}
+            aria-label="定位全部"
+            title="定位全部"
           >
-            <LocateFixed className="h-3.5 w-3.5" />
-            定位全部
+            <LocateFixed className="h-4 w-4" />
           </Button>
           <Button
             type="button"
             variant="ghost"
-            size="sm"
-            className="h-7 px-2.5 text-xs"
+            size="icon"
+            className="h-8 w-8 text-muted-foreground"
             onClick={resetView}
             disabled={status !== "ready"}
+            aria-label="重置视图"
+            title="重置视图"
           >
-            <RotateCcw className="h-3.5 w-3.5" />
-            重置视图
+            <RotateCcw className="h-4 w-4" />
           </Button>
         </div>
       </CardHeader>
 
       <CardContent className="p-0">
-        <div className="relative h-[380px] w-full bg-[#0B1220] sm:h-[440px] xl:h-[520px]">
-          {status === "missing" ? (
+        <div className="relative h-[380px] w-full bg-[#0B1220] sm:h-[440px] xl:h-[520px]">          {status === "missing" ? (
             <div className="absolute inset-0 flex flex-col items-center justify-center gap-3 p-6 text-center">
               <span className="flex h-10 w-10 items-center justify-center rounded-full bg-amber-500/15 text-amber-400">
                 <AlertTriangle className="h-5 w-5" />
@@ -239,33 +267,33 @@ export function FootprintsMap({
 
               {status === "ready" ? (
                 <div className="pointer-events-none absolute inset-x-3 top-3 z-10 sm:inset-x-4 sm:top-4">
-                  <div className="pointer-events-auto flex w-full max-w-md items-center rounded-2xl border border-white/10 bg-[#0B1220]/80 px-2 py-2.5 text-white shadow-xl backdrop-blur-md">
+                  <div className="pointer-events-auto flex w-full max-w-md items-center rounded-[18px] border border-white/15 bg-[#0B1220]/55 px-1.5 py-2 text-white shadow-[0_16px_36px_-22px_rgba(0,0,0,0.9)] ring-1 ring-white/10 backdrop-blur-xl">
                     <div className="flex flex-1 flex-col items-center gap-0.5 px-2">
-                      <span className="flex items-center gap-1 text-[11px] text-slate-400">
+                      <span className="flex items-center gap-1 text-[10px] tracking-wide text-slate-400">
                         <Footprints className="h-3 w-3" />
                         总站点
                       </span>
-                      <span className="text-lg font-semibold leading-tight tabular-nums">
+                      <span className="text-[17px] font-semibold leading-tight tabular-nums">
                         {stats.stations}
                       </span>
                     </div>
-                    <span className="h-8 w-px bg-white/10" />
+                    <span className="h-7 w-px bg-white/10" />
                     <div className="flex flex-1 flex-col items-center gap-0.5 px-2">
-                      <span className="text-[11px] text-slate-400">总里程</span>
-                      <span className="text-lg font-semibold leading-tight tabular-nums">
+                      <span className="text-[10px] tracking-wide text-slate-400">总里程</span>
+                      <span className="text-[17px] font-semibold leading-tight tabular-nums">
                         {formatDistance(stats.distance)}
                         <span className="ml-0.5 text-[10px] font-normal text-slate-400">
                           km
                         </span>
                       </span>
                     </div>
-                    <span className="h-8 w-px bg-white/10" />
+                    <span className="h-7 w-px bg-white/10" />
                     <div className="flex flex-1 flex-col items-center gap-0.5 px-2">
-                      <span className="flex items-center gap-1 text-[11px] text-slate-400">
+                      <span className="flex items-center gap-1 text-[10px] tracking-wide text-slate-400">
                         <Images className="h-3 w-3" />
                         照片
                       </span>
-                      <span className="text-lg font-semibold leading-tight tabular-nums">
+                      <span className="text-[17px] font-semibold leading-tight tabular-nums">
                         {stats.photos}
                       </span>
                     </div>

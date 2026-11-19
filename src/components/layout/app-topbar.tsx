@@ -75,7 +75,7 @@ export function AppTopbar({
   }
 
   return (
-    <header className="sticky top-0 z-30 border-b bg-background/95 pt-[env(safe-area-inset-top)] backdrop-blur supports-[backdrop-filter]:bg-background/80">
+    <header className="sticky top-0 z-30 border-b border-white/50 bg-background/65 pt-[env(safe-area-inset-top)] backdrop-blur-2xl">
       <div className="flex h-16 items-center gap-3 px-4 sm:px-6 lg:px-8">
         <Link href="/dashboard" className="md:hidden" aria-label="Bovue 首页">
           <Image
@@ -108,7 +108,7 @@ export function AppTopbar({
                   <span
                     className={cn(
                       "truncate",
-                      last ? "font-medium text-foreground" : "text-muted-foreground",
+                      last ? "font-medium text-foreground" : "text-muted-foreground/75",
                     )}
                   >
                     {crumb.label}
@@ -128,7 +128,7 @@ export function AppTopbar({
               onChange={(event) => setKeyword(event.target.value)}
               placeholder="搜索行程、目的地…"
               aria-label="搜索行程"
-              className="h-9 w-56 rounded-full bg-secondary/60 pl-9 text-sm lg:w-64"
+              className="h-9 w-56 rounded-full border-border/70 bg-card/80 pl-9 text-sm shadow-none lg:w-64"
             />
           </form>
 

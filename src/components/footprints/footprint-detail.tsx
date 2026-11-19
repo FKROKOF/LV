@@ -18,6 +18,7 @@ import {
   ZoomIn,
 } from "lucide-react";
 import { toast } from "sonner";
+import { revalidateFootprintViews } from "@/app/actions";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
@@ -126,6 +127,7 @@ export function FootprintDetail({ trip }: { trip: TripDetail }) {
         storedKeys.map((key) => deletePhotoBlob(key).catch(() => undefined)),
       );
       setDeleting(null);
+      await revalidateFootprintViews();
       router.refresh();
     } catch (error) {
       toast.error(error instanceof Error ? error.message : "删除失败，请稍后重试");
@@ -157,6 +159,7 @@ export function FootprintDetail({ trip }: { trip: TripDetail }) {
         throw new Error(data?.error ?? "照片保存失败");
       }
       toast.success(`已添加 ${keys.length} 张照片`);
+      await revalidateFootprintViews();
       router.refresh();
     } catch (error) {
       toast.error(

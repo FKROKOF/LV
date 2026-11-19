@@ -13,6 +13,7 @@ import {
   Trash2,
 } from "lucide-react";
 import { toast } from "sonner";
+import { revalidateFootprintViews } from "@/app/actions";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
@@ -113,6 +114,7 @@ export function FootprintTimeline({
       }
       toast.success("足迹已删除");
       setDeleting(null);
+      await revalidateFootprintViews();
       router.refresh();
     } catch (error) {
       toast.error(error instanceof Error ? error.message : "删除失败，请稍后重试");
@@ -125,15 +127,14 @@ export function FootprintTimeline({
     <>
       <div className="mb-6 flex flex-wrap items-end justify-between gap-3">
         <div>
-          <h1 className="text-2xl font-semibold tracking-tight sm:text-3xl">
-            旅行时间轴
-          </h1>
-          <p className="mt-1.5 text-sm text-muted-foreground">
+          <p className="eyebrow">Timeline</p>
+          <h1 className="page-title mt-1.5">旅行时间轴</h1>
+          <p className="mt-2 text-sm text-muted-foreground">
             按年份回看每一次出发 · 共 {items.length} 条打卡
           </p>
         </div>
         <div className="flex flex-wrap items-center gap-2">
-          <Button asChild variant="outline" size="sm" className="h-9">
+          <Button asChild variant="outline" size="sm" className="h-9 bg-card/80">
             <Link href="/footprints">
               <MapPinned className="h-4 w-4" />
               地图看板
@@ -166,7 +167,7 @@ export function FootprintTimeline({
       {items.length === 0 ? (
         <Card className="border-dashed">
           <CardContent className="flex flex-col items-center justify-center gap-3 py-16 text-center">
-            <span className="flex h-12 w-12 items-center justify-center rounded-full bg-blue-50 text-blue-600">
+            <span className="flex h-12 w-12 items-center justify-center rounded-2xl bg-[hsl(var(--sky)/0.12)] text-[hsl(var(--sky))]">
               <MapPinned className="h-6 w-6" />
             </span>
             <div>

@@ -8,6 +8,7 @@ import { formatDate } from "@/lib/format";
 import { Button } from "@/components/ui/button";
 import { FootprintsView } from "@/components/footprints/footprints-view";
 import { FootprintProgress } from "@/components/footprints/footprint-progress";
+import { PageBackdrop } from "@/components/layout/page-backdrop";
 import type {
   FootprintPlace,
   FootprintRoute,
@@ -186,22 +187,22 @@ export default async function FootprintsPage() {
   const latestVisit = checkIns[checkIns.length - 1]?.visitDate;
 
   return (
-    <div className="mx-auto max-w-7xl px-4 py-8 sm:px-6 lg:px-8">
+    <div className="relative isolate mx-auto max-w-7xl px-4 py-8 sm:px-6 lg:px-8">
+      <PageBackdrop variant="routes" />
       <div className="mb-6 flex flex-wrap items-end justify-between gap-3">
         <div>
-          <h1 className="text-2xl font-semibold tracking-tight sm:text-3xl">
-            旅行足迹
-          </h1>
-          <p className="mt-1.5 text-sm text-muted-foreground">
+          <p className="eyebrow">Footprints</p>
+          <h1 className="page-title mt-1.5">旅行足迹</h1>
+          <p className="mt-2 text-sm text-muted-foreground">
             把去过的远方，一点点点亮在地图上
           </p>
         </div>
         {latestVisit ? (
-          <p className="text-xs text-muted-foreground">
+          <p className="text-xs text-muted-foreground/80">
             最近打卡 · {formatDate(latestVisit)}
           </p>
         ) : null}
-        <Button asChild variant="outline" size="sm" className="h-9">
+        <Button asChild variant="outline" size="sm" className="h-9 bg-card/80">
           <Link href="/footprints/timeline">
             <History className="h-4 w-4" />
             时间轴

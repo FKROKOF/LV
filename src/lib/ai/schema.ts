@@ -9,6 +9,8 @@ export type TimeBlock = {
   placeCategory: PlaceCategory;
   transportHint: string;
   notes: string;
+  /** 用户手动补充的地点；AI 生成的时间块没有该字段 */
+  manual?: boolean;
 };
 
 export type DayPlan = {

@@ -24,10 +24,10 @@ export default async function CreateTripPage() {
           <Sparkles className="h-3.5 w-3.5" />
           AI 行程规划
         </div>
-        <h1 className="mt-2 text-2xl font-semibold tracking-tight sm:text-3xl">
+        <h1 className="page-title mt-2">
           创建行程
         </h1>
-        <p className="mt-1.5 text-sm text-muted-foreground">
+        <p className="mt-2 text-sm text-muted-foreground">
           填写出发地、日期与偏好，AI 会生成 3 套差异明显的方案供你对比
         </p>
       </div>

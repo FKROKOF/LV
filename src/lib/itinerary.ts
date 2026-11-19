@@ -1,4 +1,21 @@
-import type { DayPlan } from "@/lib/ai/schema";
+import type { DayPlan, TimeBlock } from "@/lib/ai/schema";
+
+const TIME_PATTERN = /^([01]\d|2[0-3]):[0-5]\d$/;
+
+/** 时间线排序键：HH:mm 可直接字符串比较；「未定」等无时刻块排在所有定时块之后 */
+export function timeBlockSortKey(time: string) {
+  return TIME_PATTERN.test(time) ? time : "99:99";
+}
+
+/** 按时间顺序插入时间块；同刻稳定插入到同刻块之后，返回新数组与插入下标 */
+export function insertTimeBlock(blocks: TimeBlock[], block: TimeBlock) {
+  const key = timeBlockSortKey(block.time);
+  const found = blocks.findIndex((item) => timeBlockSortKey(item.time) > key);
+  const index = found === -1 ? blocks.length : found;
+  const next = [...blocks];
+  next.splice(index, 0, block);
+  return { blocks: next, index };
+}
 
 export function parseItineraryDays(value: string): DayPlan[] {
   try {

@@ -46,7 +46,12 @@ export function TripRowActions({
   return (
     <>
       <div className="flex items-center justify-end gap-1">
-        <Button asChild variant="ghost" size="sm" className="h-8 px-2 text-xs">
+        <Button
+          asChild
+          variant="ghost"
+          size="sm"
+          className="h-8 px-2 text-xs text-muted-foreground/80 hover:text-primary"
+        >
           <Link href={`/trips/${tripId}`}>
             <Eye className="h-3.5 w-3.5" />
             查看
