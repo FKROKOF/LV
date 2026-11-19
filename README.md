@@ -1,32 +1,105 @@
-# Bovue · AI 旅行规划工具
+<div align="center">
 
-![Bovue](public/brand/bovue-logo.png)
+<img src="./public/brand/bovue-logo.png" alt="Bovue Logo" width="120" />
 
-输入目的地、天数、预算与偏好，AI 生成 3 套差异化行程方案；选中方案后可查看逐日时间线，并在地图上定位地点、规划当日路线。
+# Bovue · AI 旅行规划与足迹记录工具
 
-## 功能
+**基于 Next.js 14 与大语言模型开发的全栈智能旅行助手**
 
-- 账号登录（手机号或邮箱 + 密码，NextAuth Credentials）
-- 行程列表：状态筛选、删除二次确认、头像风格个性化
-- AI 生成 3 套方案（A 经典 / B 深度 / C 轻松），JSON Schema 结构化输出，格式异常自动重试 1 次
-- 方案对比与选择，选择结果持久化
-- 行程详情：逐日时间线 + 高德地图联动，点击地点定位并展示信息窗
-- 当日路线：步行 / 驾车 / 公交三种方式，绘制折线并汇总耗时与距离
-- 通知中心：未读角标、单条/全部已读、点击跳转对应行程
-- 响应式：移动端底部导航、地图可折叠
-- 降级能力：未配置 AI Key 时使用 Mock 数据；未配置高德 Key 时地图降级为文字地址
+[![Next.js](https://img.shields.io/badge/Next.js-14-000000?logo=nextdotjs&logoColor=white)](https://nextjs.org/)
+[![TypeScript](https://img.shields.io/badge/TypeScript-5-3178C6?logo=typescript&logoColor=white)](https://www.typescriptlang.org/)
+[![Tailwind CSS](https://img.shields.io/badge/Tailwind_CSS-3-06B6D4?logo=tailwindcss&logoColor=white)](https://tailwindcss.com/)
+[![Prisma](https://img.shields.io/badge/Prisma-6-2D3748?logo=prisma&logoColor=white)](https://www.prisma.io/)
+[![Capacitor](https://img.shields.io/badge/Capacitor-8-119EFF?logo=capacitor&logoColor=white)](https://capacitorjs.com/)
 
-## 技术栈
+</div>
 
-Next.js 14（App Router）+ TypeScript · Tailwind CSS + shadcn/ui · Prisma + SQLite · NextAuth.js · OpenAI 兼容 API · 高德地图 JS API 2.0 + Web 服务 REST
+---
 
-## 快速开始
+## 项目简介
+
+做一份靠谱的旅行攻略，往往要翻几十篇笔记、比对大量信息；而旅行结束后，照片散在相册、心得散在备忘录，走过的城市也很难再串成一条完整的足迹。
+
+**Bovue** 想解决的就是这两件事：出发前，用大语言模型把「目的地 + 天数 + 预算 + 偏好」直接变成可执行的行程；旅行后，用打卡、照片与地图，把这一趟真正走过的路沉淀成可回看的旅行足迹。
+
+### 核心亮点
+
+- 🤖 **AI 智能规划**：根据天数、预算与偏好，一次生成 3 套差异化方案（A 经典 / B 深度 / C 轻松），结构化校验，格式异常自动重试。
+- 📍 **足迹地图点亮**：解析照片 EXIF 经纬度，结合高德地图，把到访城市与地点在地图上逐个点亮，并按行程串联路线。
+- 📸 **多图打卡记录**：支持一次上传多张照片，原图存 IndexedDB、数据库只存 Key；足迹页九宫格折叠展示，点击即可回看。
+- 📱 **多端适配准备**：已完成 Capacitor 工程配置，Web 端可直接打包为 Android App 壳。
+
+---
+
+## 界面演示
+
+| AI 行程生成 | 行程详情与地图 |
+| :---: | :---: |
+| ![AI 行程生成页](./public/screenshots/home.png) | ![行程详情与地图页](./public/screenshots/detail.png) |
+| **AI 行程生成页**：输入目的地、天数、预算与偏好，一键生成多套差异化方案 | **行程详情与地图页**：逐日时间线联动高德地图，支持定位与当日路线规划 |
+| ![足迹点亮地图页](./public/screenshots/map.png) | ![九宫格照片打卡页](./public/screenshots/checkin.png) |
+| **足迹点亮地图页**：按坐标聚合打卡与照片，在地图上点亮所有到访点 | **九宫格照片打卡页**：多图上传、九宫格折叠，原图保存在本地 IndexedDB |
+
+---
+
+## 技术架构
+
+| 模块 | 技术选型 | 说明 |
+| --- | --- | --- |
+| 前端框架 | Next.js 14（App Router）+ React 18 + TypeScript | Server Component 直连数据库，交互部分拆分为 Client Component |
+| UI 组件库 | Tailwind CSS + shadcn/ui + Lucide Icons | 统一设计语言，支持浅色 / 深色主题与移动端响应式 |
+| 后端与数据库 | Next.js Route Handlers + NextAuth.js + Prisma 6 + SQLite | Credentials 登录（手机号 / 邮箱 + 密码），数组字段以 JSON 字符串存储 |
+| AI 能力 | OpenAI 兼容 Chat Completions | 支持 OpenAI / DeepSeek / 硅基流动等服务；`json_schema → json_object → 纯 Prompt` 三级降级，未配置 Key 时使用内置 Mock |
+| 地图服务 | 高德地图 JS API 2.0 + Web 服务 REST | 服务端统一经 `amapGet` 代理地理编码 / POI / 路径规划，前端负责渲染；未配置 Key 自动降级为文字地址 |
+| 跨端方案 | Capacitor 8 | 通过 `server.url` 加载线上 Web 端，原生返回键已适配，可构建 Android APK / AAB |
+
+### 数据与存储要点
+
+- **照片原图**存 IndexedDB（localforage），数据库仅保存 `localDbKey`，避免把二进制塞进 SQLite。
+- **行程与地点双写**：`Itinerary.days` 保存时间线 JSON，`Place` 保存结构化地点，保证时间线、地图与路线一致。
+- **打卡足迹**：`CheckIn` 记录地点、经纬度、省市区与照片 Key 数组；行程详情页可一键完成行程，批量同步至足迹并自动去重。
+
+---
+
+## 本地运行指南 (Quick Start)
+
+### 1. 克隆仓库并安装依赖
 
 ```bash
+git clone <你的仓库地址>
+cd ai-trip-planner
 npm install
-npx prisma migrate dev      # 初始化数据库
-npm run db:seed             # 写入演示账号与示例行程
-npm run dev                 # http://localhost:3000
+```
+
+### 2. 配置环境变量
+
+在项目根目录创建 `.env.local`（优先级高于 `.env`）：
+
+```bash
+# 数据库与鉴权（必填）
+DATABASE_URL="file:./dev.db"
+NEXTAUTH_URL="http://localhost:3000"
+NEXTAUTH_SECRET="请替换为随机字符串"
+
+# AI 能力（可选，留空则使用内置 Mock 数据）
+OPENAI_API_KEY="sk-xxxxxxxx"
+OPENAI_BASE_URL="https://api.siliconflow.cn/v1"
+OPENAI_MODEL="deepseek-ai/DeepSeek-V3"
+
+# 高德地图（可选，未配置时地图降级为文字地址）
+AMAP_WEB_SERVICE_KEY="你的 Web 服务 Key"
+NEXT_PUBLIC_AMAP_JS_KEY="你的 Web端(JS API) Key"
+NEXT_PUBLIC_AMAP_SECURITY_CODE="你的 JS API 安全密钥"
+```
+
+> `AMAP_WEB_SERVICE_KEY` 用于服务端地理编码与路径规划，`NEXT_PUBLIC_AMAP_JS_KEY` 用于前端地图渲染，需在高德控制台分别创建对应平台的 Key。修改环境变量后需重启开发服务器。
+
+### 3. 初始化数据库并启动
+
+```bash
+npx prisma db push      # 同步数据模型到 SQLite
+npm run db:seed         # 可选：写入演示账号与示例行程
+npm run dev             # 访问 http://localhost:3000
 ```
 
 演示账号：`13800138000` 或 `demo@trip.com`，密码 `123456`。
@@ -38,89 +111,26 @@ npm run dev                 # http://localhost:3000
 | `npm run dev` | 启动开发服务器 |
 | `npm run build` | 生产构建 |
 | `npm run lint` | ESLint 检查 |
-| `npm run db:migrate` | 执行 Prisma 迁移 |
-| `npm run db:seed` | 重置并写入演示数据（会清空演示账号的行程） |
-| `npm run db:studio` | 打开 Prisma Studio |
+| `npm run db:seed` | 重置并写入演示数据 |
+| `npm run db:studio` | 打开 Prisma Studio 查看数据 |
+| `npm run cap:sync` | 同步 Web 资源到 Android 工程 |
 
-## 环境变量
+---
 
-编辑根目录的 `.env`（可参照下表填写）：
+## 降级策略
 
-| 变量 | 必填 | 说明 |
-| --- | --- | --- |
-| `DATABASE_URL` | 是 | SQLite 连接串，默认 `file:./dev.db` |
-| `NEXTAUTH_URL` | 是 | 本地为 `http://localhost:3000` |
-| `NEXTAUTH_SECRET` | 是 | 会话签名密钥，生产环境请更换 |
-| `OPENAI_BASE_URL` | 否 | OpenAI 兼容服务地址，留空默认 `https://api.openai.com/v1` |
-| `OPENAI_API_KEY` | 否 | 留空时自动使用 Mock 数据 |
-| `OPENAI_MODEL` | 否 | 默认 `gpt-4o-mini` |
-| `AMAP_WEB_SERVICE_KEY` | 否 | 高德 Web 服务 Key，服务端地理编码 / POI / 路径规划 |
-| `NEXT_PUBLIC_AMAP_JS_KEY` | 否 | 高德 Web 端（JS API）Key，前端地图渲染 |
-| `NEXT_PUBLIC_AMAP_SECURITY_CODE` | 否 | JS API 安全密钥（2021 年后新建 Key 必填） |
+项目在缺少外部服务时仍可完整体验核心流程：
 
-> 修改 `.env` 后需要重启 `npm run dev`。
+- 未配置 `OPENAI_API_KEY`：使用内置 Mock 方案生成行程，界面提示当前为 Mock 数据。
+- 未配置高德 Key：地图与定位降级为文字地址清单，路线规划不可用但不阻断打卡与足迹记录。
+- 照片 EXIF 无经纬度：照片仍可保存与展示，但不会生成地图点位。
 
-### AI 配置说明
+---
 
-- 任意兼容 `POST /chat/completions` 的服务均可接入（OpenAI、DeepSeek、Moonshot 等）。
-- 优先请求 `response_format: json_schema`；服务返回 400/422 时自动降级为 `json_object`。
-- 模型输出结构不合规（天数不符、缺少餐饮、时间块不足等）时自动重试 1 次，仍失败则返回友好错误提示。
-- 未配置 `OPENAI_API_KEY` 时使用内置 Mock 方案，界面会提示当前为 Mock 数据。
+<div align="center">
 
-### 高德地图配置
+**感谢每一位点开这个项目的人。**
 
-应用不直连 MCP，服务端通过 REST 代理调用高德 Web 服务，前端使用 JS API 渲染。
+本项目为 **华为云码道 × AtomGit 开源挑战赛** 参赛作品，欢迎 Star、Issue 与 Pull Request。
 
-1. 打开[高德开放平台控制台](https://console.amap.com/dev/key/app)，创建应用。
-2. 添加 Key，服务平台选 **Web服务** → 填入 `AMAP_WEB_SERVICE_KEY`。
-3. 再添加 Key，服务平台选 **Web端(JS API)** → 填入 `NEXT_PUBLIC_AMAP_JS_KEY`，并在该 Key 的设置中获取**安全密钥**填入 `NEXT_PUBLIC_AMAP_SECURITY_CODE`。
-4. 重启 dev server，访问 `/map-demo` 可单独验证 JS API 是否可用（地图、标记、信息窗体、折线）；行程详情页同时会启用地图定位与路线规划。未配置时页面会降级为文字地址清单。
-
-#### 高德 MCP（可选，供 AI 编码助手使用）
-
-MCP Server 只在编辑器侧使用，不影响应用运行。在 `d:\homework\.trae\mcp.json` 中加入：
-
-```json
-{
-  "mcpServers": {
-    "amap-maps": {
-      "command": "npx",
-      "args": ["-y", "@amap/amap-maps-mcp-server"],
-      "env": {
-        "AMAP_MAPS_API_KEY": "你的高德 Web 服务 Key"
-      }
-    }
-  }
-}
-```
-
-保存后重启 Trae，即可在对话中调用 `maps_search_detail` / `maps_geo` / `maps_direction_walking` / `maps_direction_driving` / `maps_direction_transit_integrated`。以[高德 MCP 官方文档](https://lbs.amap.com/api/mcp-server/gettingstarted)为准。
-
-## 目录结构
-
-```
-prisma/                 schema、迁移与种子数据
-src/app/
-  api/                  鉴权、行程生成/选择/删除、通知、高德代理
-  dashboard/            行程列表（状态筛选）
-  trips/new/            创建行程
-  trips/[id]/variants/  三方案对比与选择
-  trips/[id]/           行程详情（时间线 + 地图）
-src/components/
-  layout/               顶栏、底部导航、通知、头像
-  trip/                 行程卡片、表单、筛选、时间线
-  map/                  高德地图组件
-src/lib/
-  ai/                   Prompt、JSON Schema、解析校验、Mock
-  amap/                 服务端 REST 代理与 JS API 加载
-```
-
-## 已知限制
-
-- 数据库为 SQLite，`preferences` / `days` 以 JSON 字符串存储（SQLite 连接器不支持 Prisma `Json` 类型）。
-- 行程状态 `generating` 表示“方案已生成、待用户选择”，UI 展示为「待选方案」。
-- 「适合人群」未单独建字段，约定写入方案 summary，以「适合：」后缀拆分展示。
-- 地图相关视觉（marker、信息窗、折线）需配置高德 Key 后验证；未配置时走文字地址降级。
-- 公交路线由步行段与公交段折线拼接，仅用于示意，非精确导航。
-- 地点按名称地理编码，同名 POI 可能匹配到非预期位置。
-- 路径规划单日最多取前 8 个地点，避免超出高德接口调用限制。
+</div>
