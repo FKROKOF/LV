@@ -40,12 +40,17 @@ function escapeHtml(value: string) {
     .replace(/"/g, "&quot;");
 }
 
-function buildInfoHtml(place: MapPlace) {
+function buildInfoHtml(place: MapPlace, destination?: string) {
   const address = place.address ? `<p style="color:#6b7280;margin:4px 0 0">${escapeHtml(place.address)}</p>` : "";
   const notes = place.notes ? `<p style="color:#6b7280;margin:4px 0 0">${escapeHtml(place.notes)}</p>` : "";
+  const city = destination?.trim();
+  const ticketLink = city
+    ? `<a href="/footprints?view=tickets&city=${encodeURIComponent(city)}" target="_self" style="display:inline-flex;align-items:center;gap:4px;margin-top:8px;padding:4px 10px;border-radius:999px;background:#2f7fdf;color:#fff;font-size:11px;font-weight:600;line-height:1.4;text-decoration:none">🎫 查看城市票根</a>`
+    : "";
   return `<div style="max-width:220px;padding:2px 2px 4px;font-size:12px;line-height:1.5">
     <p style="font-weight:600;margin:0">${escapeHtml(place.name)}</p>
     ${address}${notes}
+    ${ticketLink}
   </div>`;
 }
 
@@ -129,7 +134,7 @@ export function AmapMap({
       });
 
       marker.on("click", () => {
-        infoRef.current?.setContent(buildInfoHtml(place));
+        infoRef.current?.setContent(buildInfoHtml(place, destination));
         infoRef.current?.open(map, [place.lng, place.lat]);
       });
 
@@ -144,7 +149,7 @@ export function AmapMap({
         [60, 60, 60, 60],
       );
     }
-  }, [places, status]);
+  }, [destination, places, status]);
 
   // 没有任何 marker 时，用目的地的中心点定位
   useEffect(() => {
@@ -162,9 +167,9 @@ export function AmapMap({
     if (!place) return;
 
     map.setZoomAndCenter(16, [place.lng, place.lat]);
-    infoRef.current?.setContent(buildInfoHtml(place));
+    infoRef.current?.setContent(buildInfoHtml(place, destination));
     infoRef.current?.open(map, [place.lng, place.lat]);
-  }, [activePlaceId, places, status]);
+  }, [activePlaceId, destination, places, status]);
 
   // 绘制当日路线
   useEffect(() => {

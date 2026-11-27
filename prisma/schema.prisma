@@ -15,6 +15,8 @@ model User {
   phone        String?  @unique
   email        String?  @unique
   passwordHash String
+  nickname     String?
+  bio          String?
   avatarStyle  String   @default("sunset")
   theme        String   @default("spring") // spring | summer | autumn | winter
   viewMode     String   @default("footprint") // footprint | pages
@@ -23,6 +25,7 @@ model User {
   trips         Trip[]
   notifications Notification[]
   checkIns      CheckIn[]
+  cityTickets   CityTicket[]
 }
 
 model Trip {
@@ -37,6 +40,20 @@ model Trip {
   budgetAmount       Int? // 预算金额（元）
   startDate          DateTime?
   endDate            DateTime?
+  durationDays       Int       @default(0) // 按起止日期自动计算的天数
+  durationNights     Int       @default(0) // 按起止日期自动计算的晚数
+  arrivalTimeSlot    String? // 抵达时段：清晨/上午/中午/下午/晚上/深夜
+  departureTimeSlot  String? // 返程时段
+  arrivalExactTime   String? // 抵达具体时间，如 09:30
+  departureExactTime String? // 返程具体时间
+  hotelNeed          String    @default("need_recommend") // need_recommend | already_booked
+  hotelDetails       String? // 已确定的酒店名称或住宿区域
+  hotelAddress       String? // 酒店高德地址
+  hotelLat           Float? // 酒店纬度
+  hotelLng           Float? // 酒店经度
+  travelKeywords     String    @default("[]") // JSON 数组字符串（SQLite 不支持原生数组）
+  travelPace         String    @default("moderate") // relaxed | moderate | packed
+  transportPreference String   @default("ai_recommend") // transit | taxi | driving | mixed | ai_recommend
   adults             Int       @default(1)
   children           Int       @default(0)
   preferences        String    @default("[]") // JSON 数组字符串，如 ["nature","food"]
@@ -51,6 +68,8 @@ model Trip {
   itineraries Itinerary[]
   checkIns    CheckIn[]
   photos      PhotoMeta[]
+  expenses    Expense[]
+  checklistItems ChecklistItem[]
 
   @@index([userId, createdAt])
 }
@@ -81,6 +100,7 @@ model Place {
   lng         Float?
   amapPoiId   String?
   notes       String?
+  transitDetails String? // JSON：到下一个地点的路线详情缓存（按出行方式分组）
 
   itinerary Itinerary @relation(fields: [itineraryId], references: [id], onDelete: Cascade)
 
@@ -125,6 +145,51 @@ model CheckIn {
   @@index([tripId, visitDate])
 }
 
+// 城市票根：只保存用户为该城市写下的专属备注，行程统计由 CheckIn 实时聚合
+model CityTicket {
+  id        String   @id @default(cuid())
+  userId    String
+  cityName  String // 城市名称，与 CheckIn.city 聚合后的名称保持一致
+  notes     String   @default("") // 票根专属出行感悟 / 备注
+
+  // 票面展示覆盖项：只影响票根展示，不改变真实打卡数据
+  coverPhotoUrl    String? // 封面照片：网络地址或 IndexedDB Key
+  customPhotoCount Int? // 覆盖展示的照片数量
+  customDistance   Float? // 覆盖展示的旅行距离（km）
+  customStartDate  DateTime?
+  customEndDate    DateTime?
+  templateStyle    String   @default("classic") // classic | cloud | vintage
+  themeColor       String   @default("default") // 票根独立配色
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([userId, cityName])
+  @@index([userId, updatedAt])
+}
+
+// 旅行记账：支出 / 退款条目，净支出与人均花费在页面加载时实时聚合
+model Expense {
+  id       String   @id @default(cuid())
+  tripId   String
+  type     String   @default("expense") // expense(支出) | refund(退款)
+  title    String // 消费项目，如 晚餐 / 打车
+  amount   Float // 金额，始终存正数，展示时按 type 决定正负
+  category String // 消费分类，如 餐饮 / 交通 / 住宿
+  region   String // 区域，如 成都
+  payer    String // 付款人 / 收款人
+  date     DateTime // 实际付款日期
+  note     String?
+
+  trip Trip @relation(fields: [tripId], references: [id], onDelete: Cascade)
+
+  @@index([tripId, date])
+  @@index([tripId, category])
+  @@index([tripId, region])
+}
+
 // 照片元数据：原图存 IndexedDB（localforage），数据库只存 Key 与 EXIF 信息
 model PhotoMeta {
   id           String   @id @default(cuid())
@@ -139,4 +204,19 @@ model PhotoMeta {
   trip Trip @relation(fields: [tripId], references: [id], onDelete: Cascade)
 
   @@index([tripId, takenAt])
+}
+
+// 行前准备清单：按行程维度保存手动添加或 AI 生成的待办事项
+model ChecklistItem {
+  id          String   @id @default(cuid())
+  tripId      String
+  text        String // 待办事项内容，如「身份证」
+  category    String // 分类：证件 | 电子设备 | 衣物 | 其他
+  isCompleted Boolean  @default(false)
+  createdAt   DateTime @default(now())
+
+  trip Trip @relation(fields: [tripId], references: [id], onDelete: Cascade)
+
+  @@index([tripId, category])
+  @@index([tripId, createdAt])
 }

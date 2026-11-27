@@ -5,16 +5,19 @@ import { useRouter } from "next/navigation";
 import {
   BusFront,
   BedDouble,
+  BookOpen,
   Camera,
   CheckCircle2,
   ChevronDown,
   ChevronUp,
+  ClipboardCheck,
   Clock,
   Footprints,
   Landmark,
   Car,
   Loader2,
   MapPin,
+  Navigation,
   Pencil,
   Plus,
   Route as RouteIcon,
@@ -31,6 +34,14 @@ import {
 import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
 import {
+  Drawer,
+  DrawerContent,
+  DrawerDescription,
+  DrawerFooter,
+  DrawerHeader,
+  DrawerTitle,
+} from "@/components/ui/drawer";
+import {
   Dialog,
   DialogContent,
   DialogDescription,
@@ -42,9 +53,14 @@ import {
   PlaceDialog,
   type PlaceDialogEditing,
 } from "@/components/trip/place-dialog";
+import { TransitExpandable } from "@/components/trip/transit-expandable";
+import { parseLegCache } from "@/lib/amap/leg-types";
 import type { DayPlan, PlaceCategory } from "@/lib/ai/schema";
 import { formatDistance, formatDuration } from "@/lib/format";
 import { cn } from "@/lib/utils";
+import { useXhsSearch } from "@/hooks/use-xhs-search";
+import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
+import { TripChecklist } from "@/components/trip/trip-checklist";
 
 export type TripDetailPlace = {
   id: string;
@@ -56,6 +72,7 @@ export type TripDetailPlace = {
   lat: number | null;
   lng: number | null;
   address: string | null;
+  transitDetails?: string | null;
 };
 
 export type TripDetailCheckIn = {
@@ -133,6 +150,7 @@ export function TripDetail({
   checkIns: TripDetailCheckIn[];
 }) {
   const router = useRouter();
+  const { search: searchXhs } = useXhsSearch();
   const [completed, setCompleted] = useState(tripStatus === "completed");
   const [completePending, setCompletePending] = useState(false);
   const [checkInEditing, setCheckInEditing] = useState<CheckInValues | null>(null);
@@ -148,6 +166,11 @@ export function TripDetail({
     dayIndex: number;
   } | null>(null);
   const [deletePending, setDeletePending] = useState(false);
+  const [placeAction, setPlaceAction] = useState<{
+    name: string;
+    category: string;
+    place: TripDetailPlace;
+  } | null>(null);
   const [located, setLocated] = useState<
     Record<string, { lat: number; lng: number; address?: string | null }>
   >({});
@@ -159,6 +182,9 @@ export function TripDetail({
   const [routeError, setRouteError] = useState<string | null>(null);
   const [amapNotice, setAmapNotice] = useState<string | null>(null);
   const [mapOpen, setMapOpen] = useState(true);
+  const [activeTab, setActiveTab] = useState(
+    dayPlans.length > 0 ? `day-${dayPlans[0].dayIndex}` : "checklist",
+  );
   const [center, setCenter] = useState<{ lng: number; lat: number } | null>(null);
   const mapPanelRef = useRef<HTMLDivElement>(null);
 
@@ -327,6 +353,24 @@ export function TripDetail({
     }
   }
 
+  function handleActionNavigate() {
+    if (!placeAction) return;
+    const { place } = placeAction;
+    setPlaceAction(null);
+    void handleLocate(place);
+  }
+
+  function handleActionXhs() {
+    if (!placeAction) return;
+    const { name, category } = placeAction;
+    setPlaceAction(null);
+    searchXhs({
+      city: destination,
+      placeName: name,
+      category,
+    });
+  }
+
   async function loadRoute(dayIndex: number, options?: { silent?: boolean }) {
     if (routeLoadingDay) return;
     setRouteLoadingDay(dayIndex);
@@ -355,10 +399,18 @@ export function TripDetail({
         duration: data.duration,
         points: data.points,
       });
+      // 步行超出范围时服务端会降级为驾车，同步切换出行方式 Tab
+      if (data.mode !== mode) {
+        setMode(data.mode);
+      }
       if (!options?.silent) {
         setMapOpen(true);
         mapPanelRef.current?.scrollIntoView({ behavior: "smooth", block: "nearest" });
-        toast.success(`Day ${dayIndex} 路线已生成`);
+        if (typeof data.notice === "string" && data.notice) {
+          toast.info(data.notice);
+        } else {
+          toast.success(`Day ${dayIndex} 路线已生成`);
+        }
       }
     } catch {
       toast.error("网络异常，请稍后重试");
@@ -414,9 +466,6 @@ export function TripDetail({
       const data = (await response.json().catch(() => null)) as {
         error?: string;
         alreadyCompleted?: boolean;
-        created?: number;
-        skipped?: number;
-        unresolved?: string[];
       } | null;
 
       if (!response.ok) {
@@ -427,20 +476,10 @@ export function TripDetail({
       await revalidateFootprintViews();
       router.refresh();
 
-      const created = data?.created ?? 0;
-      const skipped = data?.skipped ?? 0;
-      const unresolved = data?.unresolved ?? [];
       if (data?.alreadyCompleted) {
-        toast.info("行程已完成，无需重复同步");
-      } else if (unresolved.length > 0) {
-        toast.warning(
-          `行程已完成，新增 ${created} 个足迹，跳过 ${skipped} 个重复地点`,
-          { description: `以下地点未定位，暂未同步：${unresolved.join("、")}` },
-        );
+        toast.info("行程已完成，无需重复标记");
       } else {
-        toast.success(
-          `行程已完成，新增 ${created} 个足迹，跳过 ${skipped} 个重复地点`,
-        );
+        toast.success("行程已完成，可在拾光中写下你的打卡回忆");
       }
     } catch (error) {
       toast.error(
@@ -451,12 +490,42 @@ export function TripDetail({
     }
   }
 
+  const placeActionMeta =
+    CATEGORY_META[placeAction?.category ?? "attraction"] ?? CATEGORY_META.attraction;
+  const PlaceActionIcon = placeActionMeta.icon;
+
   return (
     <>
       <div className="grid gap-6 lg:grid-cols-[minmax(0,1fr)_minmax(340px,420px)]">
-      <section className="order-2 space-y-8 lg:order-1">
-        {dayPlans.map((day) => (
-          <div key={day.dayIndex}>
+      <section className="order-2 space-y-4 lg:order-1">
+        <Tabs value={activeTab} onValueChange={setActiveTab}>
+          <TabsList className="flex w-full justify-start gap-1 overflow-x-auto rounded-full border border-border/60 bg-muted/40 p-1">
+            <TabsTrigger value="checklist" className="shrink-0 gap-1.5">
+              <ClipboardCheck className="h-3.5 w-3.5" />
+              准备清单
+            </TabsTrigger>
+            {dayPlans.map((day) => (
+              <TabsTrigger
+                key={`tab-${day.dayIndex}`}
+                value={`day-${day.dayIndex}`}
+                className="shrink-0"
+              >
+                Day {day.dayIndex}
+              </TabsTrigger>
+            ))}
+          </TabsList>
+
+          <TabsContent value="checklist" className="mt-4">
+            <TripChecklist tripId={tripId} />
+          </TabsContent>
+
+          {dayPlans.map((day) => (
+            <TabsContent
+              key={`content-${day.dayIndex}`}
+              value={`day-${day.dayIndex}`}
+              className="mt-4"
+            >
+              <div>
             <div className="flex flex-wrap items-center justify-between gap-2">
               <h2 className="text-base font-semibold">
                 <span className="mr-2 text-sm font-medium text-primary">
@@ -496,6 +565,33 @@ export function TripDetail({
             <ol className="relative mt-4 ml-3 space-y-0 border-l pl-6">
               {day.timeBlocks.map((block, index) => {
                 const place = placeByKey.get(`${day.dayIndex}-${index}`);
+                const previousPlace =
+                  index > 0
+                    ? placeByKey.get(`${day.dayIndex}-${index - 1}`)
+                    : undefined;
+                const cachedLeg =
+                  previousPlace && place
+                    ? (() => {
+                        const cache = parseLegCache(previousPlace.transitDetails);
+                        return cache && cache.toPlaceId === place.id
+                          ? cache.modes[mode] ?? null
+                          : null;
+                      })()
+                    : null;
+                const legKey =
+                  previousPlace && place
+                    ? [
+                        previousPlace.id,
+                        place.id,
+                        previousPlace.name,
+                        previousPlace.lat,
+                        previousPlace.lng,
+                        place.name,
+                        place.lat,
+                        place.lng,
+                        previousPlace.transitDetails ?? "",
+                      ].join("|")
+                    : `${day.dayIndex}-${index}-leg`;
                 const meta =
                   CATEGORY_META[block.placeCategory as PlaceCategory] ??
                   CATEGORY_META.attraction;
@@ -571,7 +667,13 @@ export function TripDetail({
                         {place ? (
                           <button
                             type="button"
-                            onClick={() => handleLocate(place)}
+                            onClick={() =>
+                              setPlaceAction({
+                                name: block.placeName,
+                                category: block.placeCategory,
+                                place,
+                              })
+                            }
                             className="mt-1.5 inline-flex items-center gap-1 text-sm text-primary hover:underline"
                           >
                             <MapPin className="h-3.5 w-3.5" />
@@ -587,7 +689,18 @@ export function TripDetail({
                           </p>
                         )}
 
-                        {block.transportHint ? (
+                        {previousPlace && place ? (
+                          <TransitExpandable
+                            key={legKey}
+                            tripId={tripId}
+                            fromPlaceId={previousPlace.id}
+                            mode={mode}
+                            originName={previousPlace.name}
+                            destinationName={block.placeName}
+                            fallbackHint={block.transportHint ?? ""}
+                            initialDetail={cachedLeg}
+                          />
+                        ) : block.transportHint ? (
                           <p className="mt-1 flex items-center gap-1 text-xs text-muted-foreground">
                             <BusFront className="h-3 w-3 shrink-0" />
                             {block.transportHint}
@@ -632,8 +745,10 @@ export function TripDetail({
                 );
               })}
             </ol>
-          </div>
-        ))}
+              </div>
+            </TabsContent>
+          ))}
+        </Tabs>
       </section>
 
       <aside className="order-1 lg:order-2" ref={mapPanelRef}>
@@ -719,7 +834,7 @@ export function TripDetail({
             <p className="px-1 text-xs text-destructive">{routeError}</p>
           ) : (
             <p className="px-1 text-xs text-muted-foreground">
-              点击地点名称定位，或点「查看当日路线」绘制路线
+              点击地点名称，可选择地图导航或查看小红书攻略
             </p>
           )}
         </div>
@@ -739,12 +854,12 @@ export function TripDetail({
           ) : (
             <CheckCircle2 className="h-4 w-4" />
           )}
-          {completePending ? "正在同步..." : completed ? "已完成" : "完成行程"}
+          {completePending ? "处理中..." : completed ? "已完成" : "完成行程"}
         </Button>
         <p className="text-xs leading-relaxed text-muted-foreground">
           {completed
-            ? "行程已完成，可在旅行足迹中查看打卡、照片与备注"
-            : "将当前方案的地点、关联照片与备注批量同步至旅行足迹"}
+            ? "行程已完成，拾光只保留你主动添加的打卡"
+            : "完成行程只更新状态，不会自动生成打卡，回忆需你主动留下"}
         </p>
       </div>
 
@@ -823,6 +938,78 @@ export function TripDetail({
           </DialogFooter>
         </DialogContent>
       </Dialog>
+
+      <Drawer
+        open={Boolean(placeAction)}
+        onOpenChange={(open) => {
+          if (!open) setPlaceAction(null);
+        }}
+      >
+        <DrawerContent>
+          <DrawerHeader className="flex-row items-center gap-3">
+            <span
+              className={cn(
+                "flex h-11 w-11 shrink-0 items-center justify-center rounded-2xl",
+                placeActionMeta.className,
+              )}
+            >
+              <PlaceActionIcon className="h-5 w-5" />
+            </span>
+            <div className="min-w-0 text-left">
+              <DrawerTitle className="truncate text-base">
+                {placeAction?.name ?? ""}
+              </DrawerTitle>
+              <DrawerDescription className="mt-0.5 text-xs">
+                {placeActionMeta.label}
+                {placeAction ? ` · Day ${placeAction.place.dayIndex}` : ""}
+              </DrawerDescription>
+            </div>
+          </DrawerHeader>
+
+          <DrawerFooter>
+            <button
+              type="button"
+              onClick={handleActionNavigate}
+              className="flex items-center gap-3 rounded-2xl border border-border/80 bg-card px-4 py-3 text-left transition-colors hover:border-primary/40 hover:bg-primary/5 active:scale-[0.99]"
+            >
+              <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-primary/10 text-primary">
+                <Navigation className="h-4 w-4" />
+              </span>
+              <span className="min-w-0">
+                <span className="block text-sm font-medium">地图导航</span>
+                <span className="mt-0.5 block text-xs text-muted-foreground">
+                  在高德地图中定位该地点并查看路线
+                </span>
+              </span>
+            </button>
+
+            <button
+              type="button"
+              onClick={handleActionXhs}
+              className="flex items-center gap-3 rounded-2xl border border-border/80 bg-card px-4 py-3 text-left transition-colors hover:border-[hsl(var(--coral)/0.4)] hover:bg-[hsl(var(--coral)/0.06)] active:scale-[0.99]"
+            >
+              <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-[hsl(var(--coral)/0.12)] text-[hsl(var(--coral))]">
+                <BookOpen className="h-4 w-4" />
+              </span>
+              <span className="min-w-0">
+                <span className="block text-sm font-medium">小红书攻略</span>
+                <span className="mt-0.5 block text-xs text-muted-foreground">
+                  去小红书看看真实探店与旅行攻略
+                </span>
+              </span>
+            </button>
+
+            <Button
+              type="button"
+              variant="outline"
+              className="mt-1 w-full"
+              onClick={() => setPlaceAction(null)}
+            >
+              取消
+            </Button>
+          </DrawerFooter>
+        </DrawerContent>
+      </Drawer>
     </>
   );
 }

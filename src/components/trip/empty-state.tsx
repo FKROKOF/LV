@@ -4,7 +4,7 @@ import { Button } from "@/components/ui/button";
 
 export function EmptyState() {
   return (
-    <div className="flex flex-col items-center rounded-2xl border border-dashed bg-background px-6 py-16 text-center">
+    <div className="flex flex-col items-center rounded-3xl bg-card/85 px-6 py-16 text-center shadow-[0_8px_30px_rgb(0,0,0,0.04)] backdrop-blur-sm">
       <span className="flex h-14 w-14 items-center justify-center rounded-2xl bg-primary/10 text-primary">
         <Sparkles className="h-6 w-6" />
       </span>

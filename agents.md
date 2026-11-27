@@ -74,21 +74,33 @@ src/app/
   (app)/                登录后页面（受 middleware 保护）
     dashboard/          行程列表
     trips/create/       创建行程表单
-    trips/[id]/         行程详情（时间线 + 地图）
+    trips/[id]/         行程详情（时间线 + 地图 + 完成行程）
     trips/[id]/variants/方案对比与选择
     trips/import/       照片导入
     footprints/         足迹（列表 / 时间线 / 详情）
     preferences/        个人偏好
     notifications/      通知中心
-  api/                  REST 路由（generate / select / route / footprints / amap / photos…）
+  actions.ts            Server Action：revalidateFootprintViews 统一失效足迹相关缓存
+  api/                  REST 路由
+    trips/[id]/complete/    一键完成行程并批量同步足迹
+    trips/[id]/places/      手动地点新增；[placeId] 为编辑 / 删除
+    trips/[id]/route/       当日路线规划
+    trips/[id]/select/      方案选择
+    footprints/             单条打卡（syncByPlace 按地点去重）与足迹详情
+    photos/import/          EXIF 照片导入
+    amap/                   poi / suggest 代理
   login/                登录页（public）
   map-demo/             JS API 单独验证页（public）
-src/components/         layout / trip / footprints / map / dashboard / ui
+src/components/         layout / trip / footprints / map / dashboard / photos / preferences / ui
+  trip/place-dialog.tsx 手动地点新增与编辑弹窗
+  footprints/footprints-map.tsx 足迹地图，overlay 随 props 变化重绘
 src/lib/
   ai/                   prompt、JSON Schema、解析校验、Mock、input 解析
   amap/                 server.ts（REST 代理）、http.ts（错误转 HTTP）、loader.ts（JS API）
   auth.ts prisma.ts     NextAuth 配置、Prisma 单例
-  photo-*.ts            IndexedDB 存取与压缩
+  itinerary.ts          days JSON 解析、时间块排序与插入
+  constants.ts          行程状态 / 预算等展示文案
+  photo-*.ts            IndexedDB 存取、压缩与 EXIF 解析
 src/middleware.ts       登录校验，matcher 见文件
 ```
 
@@ -170,11 +182,31 @@ create-trip-form.tsx
 - 原图经压缩后存 IndexedDB（`lib/photo-store.ts`），数据库只存 `localDbKey`；渲染用 `CheckinPhoto` / `usePhotoSrc`。
 - 行程详情页打卡与足迹页双向同步：`POST /api/footprints` 的 `syncByPlace` 按 `tripId + placeName + userId` 查找或新建。
 - 编辑足迹时若地点名未变，跳过高德 geocode，沿用原坐标。
+- 打卡 / 删除 / 完成等数据变更后，必须调用 `src/app/actions.ts` 的 `revalidateFootprintViews()`，否则 `/footprints` 可能命中旧 Router Cache。
+
+### 5.8 完成行程
+
+入口：行程详情页底部「完成行程」按钮 → `POST /api/trips/[id]/complete`。
+
+- 只更新 `Trip.status = "completed"`、`isVisited = true`，已完成行程重复请求幂等返回。
+- **禁止**在完成行程或 AI 生成行程时批量写入 `CheckIn`：`CheckIn` 只能由用户主动「添加打卡 / 添加照片」产生，否则 AI 地名与攻略备注会被误当成用户回忆混入拾光。
+
+### 5.9 手动增删地点
+
+入口：行程详情页每日标题栏「添加地点」、每个地点后的「编辑 / 删除」。
+
+- `POST /api/trips/[id]/places` 新增，`PATCH/DELETE /api/trips/[id]/places/[placeId]` 编辑与删除。
+- **必须双写**：同时更新 `Itinerary.days` JSON 与 `Place` 表，保证时间线、地图 marker、当日路线一致。
+- `Place.sortOrder` 始终等于当日 `timeBlocks` 数组下标；新增按时间插入，删除后整日重新编号。
+- 时间必填，勾选「时间未定」时以 `unsetTime` 追加到当天末尾；单日上限 8 个地点。
+- 仅手动新增的时间块带 `manual: true` 可编辑；删除对 AI 与手动地点都开放，删除地点不删除历史 `CheckIn`。
 
 ## 6. 约定与已知限制
 
 - **SQLite 不支持 `String[]` / Prisma `Json`**：数组一律 JSON 字符串存储，读取时手动 `JSON.parse`（`destinations`、`preferences`、`CheckIn.photos`、`Itinerary.days`）。
 - `Trip.status = "generating"` 表示「方案已生成、待用户选择」，UI 显示「待选方案」，不是生成中。
+- `Trip.status` 取值 `generating | selected | completed`；完成行程直接复用 `completed`，无需新增字段或迁移。
+- 足迹页按 `geoKey(lat, lng)`（保留两位小数）聚合 `CheckIn` 与 `PhotoMeta`，坐标接近的不同地点会合并为一个地图点。
 - 「适合人群」没有独立字段，约定写在方案 `summary` 末尾，以「适合：」拆分。
 - 公交路线是步行段 + 公交段折线拼接，仅示意，非精确导航。
 - 单日路线最多取前 8 个地点，避免超调用限制。
@@ -195,7 +227,9 @@ npm run lint
 1. 登录 → 创建行程（含自定义要求）→ 生成 3 套方案 → 选择方案。
 2. 行程详情：时间线、地图标记、当日路线（步行 / 驾车 / 公交）。
 3. 行程页打卡 → 足迹页可见；足迹页新增照片 → 行程页显示已打卡。
-4. 未配置 AI Key 时走 Mock；未配置高德 Key 时地图降级为文字。
+4. 行程详情页「完成行程」→ 状态变为「已完成」，拾光不新增任何打卡；用户主动添加打卡后才出现足迹与照片墙卡片。
+5. 行程详情页手动添加 / 编辑 / 删除地点 → 时间线、地图 marker 与当日路线同步更新。
+6. 未配置 AI Key 时走 Mock；未配置高德 Key 时地图降级为文字。
 
 ## 8. 打包为 App（Capacitor）
 

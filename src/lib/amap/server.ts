@@ -46,7 +46,7 @@ export function isAmapConfigured() {
   return Boolean(process.env.AMAP_WEB_SERVICE_KEY?.trim());
 }
 
-async function amapGet(
+export async function amapGet(
   path: string,
   params: Record<string, string | number | undefined>,
 ) {
@@ -91,6 +91,12 @@ async function amapGet(
         data.infocode,
       );
     }
+    if (data.infocode === "20803") {
+      throw new AmapUpstreamError(
+        "两地距离超出该出行方式的规划范围",
+        data.infocode,
+      );
+    }
     throw new AmapUpstreamError(
       `高德服务返回异常：${data.info ?? "unknown"}（${data.infocode ?? "-"}）`,
       data.infocode,
@@ -107,6 +113,17 @@ function parseLocation(location?: string): { lng: number; lat: number } | null {
   return { lng, lat };
 }
 
+function normalizeCityName(city: string): string {
+  return city.replace(/(市|省|自治区|特别行政区|地区|盟|自治州)$/, "").trim();
+}
+
+function matchesCity(value: string | null | undefined, city?: string): boolean {
+  if (!city) return true;
+  const core = normalizeCityName(city);
+  if (!core || !value) return false;
+  return value.includes(core);
+}
+
 /**
  * 先走地理编码（maps_geo），失败再走关键词搜索（maps_text_search）。
  * 两者对应高德 MCP 的同名能力。
@@ -114,6 +131,7 @@ function parseLocation(location?: string): { lng: number; lat: number } | null {
  * 注意：地理编码只认标准地址，餐厅 / 酒店这类 POI 名（如「知味观（湖滨总店）」）
  * 会被引擎判为异常并返回 30001 ENGINE_RESPONSE_DATA_ERROR，
  * 因此 geo 报错时不能直接抛出，必须降级到 POI 搜索。
+ * 另外 geo 对同名地点（如「解放碑」）可能返回省外结果，命中城市不一致时同样降级到限城 POI 搜索。
  */
 export async function geocodePlace(
   name: string,
@@ -138,7 +156,7 @@ export async function geocodePlace(
   }
 
   const geoPoint = parseLocation(firstGeo?.location);
-  if (firstGeo && geoPoint) {
+  if (firstGeo && geoPoint && matchesCity(firstGeo.formatted_address, city)) {
     return {
       name,
       address: firstGeo?.formatted_address ?? null,
@@ -152,7 +170,7 @@ export async function geocodePlace(
     keywords: name,
     region: city || undefined,
     city_limit: city ? "true" : "false",
-    page_size: 3,
+    page_size: 5,
   })) as {
     pois?: {
       id?: string;
@@ -165,9 +183,26 @@ export async function geocodePlace(
     }[];
   };
 
-  const poi = search.pois?.find((item) => parseLocation(item.location));
+  const candidates = (search.pois ?? []).filter((item) => parseLocation(item.location));
+  const poi =
+    candidates.find((item) =>
+      matchesCity(
+        [item.pname, item.cityname, item.adname, item.address].filter(Boolean).join(""),
+        city,
+      ),
+    ) ?? candidates[0];
   const poiPoint = parseLocation(poi?.location);
   if (!poi || !poiPoint) {
+    // 限城 POI 也找不到时，退回 geo 的原结果，避免整个行程无法定位
+    if (firstGeo && geoPoint) {
+      return {
+        name,
+        address: firstGeo?.formatted_address ?? null,
+        lat: geoPoint.lat,
+        lng: geoPoint.lng,
+        poiId: null,
+      };
+    }
     throw new AmapUpstreamError(`未能在高德地图中找到「${name}」`);
   }
 
@@ -241,9 +276,12 @@ export type PlaceSuggestion = {
 export async function suggestPlaces(
   keyword: string,
   limit = 6,
+  city?: string,
 ): Promise<PlaceSuggestion[]> {
   const data = (await amapGet("/v5/place/text", {
     keywords: keyword,
+    region: city || undefined,
+    city_limit: city ? "true" : "false",
     page_size: Math.min(Math.max(limit, 1), 10),
   })) as {
     pois?: {

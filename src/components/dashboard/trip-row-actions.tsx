@@ -1,9 +1,8 @@
 "use client";
 
 import { useState } from "react";
-import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { Eye, Loader2, Trash2 } from "lucide-react";
+import { Loader2, Trash2 } from "lucide-react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import {
@@ -45,27 +44,16 @@ export function TripRowActions({
 
   return (
     <>
-      <div className="flex items-center justify-end gap-1">
-        <Button
-          asChild
-          variant="ghost"
-          size="sm"
-          className="h-8 px-2 text-xs text-muted-foreground/80 hover:text-primary"
-        >
-          <Link href={`/trips/${tripId}`}>
-            <Eye className="h-3.5 w-3.5" />
-            查看
-          </Link>
-        </Button>
+      <div className="flex items-center justify-end">
         <Button
           type="button"
           variant="ghost"
-          size="sm"
-          className="h-8 px-2 text-xs text-muted-foreground hover:bg-destructive/10 hover:text-destructive"
+          size="icon"
+          aria-label={`删除行程 ${title}`}
+          className="h-9 w-9 rounded-full text-muted-foreground/70 transition-transform hover:bg-destructive/10 hover:text-destructive active:scale-90"
           onClick={() => setConfirmOpen(true)}
         >
-          <Trash2 className="h-3.5 w-3.5" />
-          删除
+          <Trash2 className="h-4 w-4" />
         </Button>
       </div>
 

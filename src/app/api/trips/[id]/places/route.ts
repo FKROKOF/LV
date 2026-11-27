@@ -214,6 +214,12 @@ export async function POST(
       data: { days: JSON.stringify(nextDays) },
     });
 
+    // 地点增删会改变相邻关系，清空当天路段的路线缓存
+    await tx.place.updateMany({
+      where: { itineraryId: itinerary.id, dayIndex },
+      data: { transitDetails: null },
+    });
+
     return place;
   });
 

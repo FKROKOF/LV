@@ -471,6 +471,58 @@ html.theme-transition *::after {
   transform: translateY(0) scale(0.985);
 }
 
+/* 城市票根：左右两侧半圆缺口（缺口位置由 --ticket-notch-top 控制） */
+.ticket-notch {
+  -webkit-mask-image: radial-gradient(
+      circle 11px at 0 var(--ticket-notch-top, 204px),
+      transparent 98%,
+      #000 100%
+    ),
+    radial-gradient(
+      circle 11px at 100% var(--ticket-notch-top, 204px),
+      transparent 98%,
+      #000 100%
+    );
+  -webkit-mask-composite: source-in;
+  mask-image: radial-gradient(
+      circle 11px at 0 var(--ticket-notch-top, 204px),
+      transparent 98%,
+      #000 100%
+    ),
+    radial-gradient(
+      circle 11px at 100% var(--ticket-notch-top, 204px),
+      transparent 98%,
+      #000 100%
+    );
+  mask-composite: intersect;
+}
+
+/* 复古旅券的旧纸纹理 */
+.ticket-vintage-grain {
+  background-image: repeating-linear-gradient(
+      0deg,
+      rgb(255 255 255 / 0.035) 0 1px,
+      transparent 1px 3px
+    ),
+    repeating-linear-gradient(
+      90deg,
+      rgb(0 0 0 / 0.05) 0 1px,
+      transparent 1px 4px
+    );
+  mix-blend-mode: overlay;
+  opacity: 0.55;
+}
+
+/* 票根横向轮播：隐藏滚动条，保留滚动能力 */
+.ticket-carousel {
+  scrollbar-width: none;
+  -ms-overflow-style: none;
+}
+
+.ticket-carousel::-webkit-scrollbar {
+  display: none;
+}
+
 /* 尊重减少动态效果偏好 */
 @media (prefers-reduced-motion: reduce) {
   *,

@@ -1,7 +1,15 @@
 import {
   BUDGET_OPTIONS,
+  HOTEL_NEED_OPTIONS,
+  TIME_SLOT_OPTIONS,
+  TRANSPORT_PREFERENCE_OPTIONS,
+  TRAVEL_KEYWORDS,
+  TRAVEL_PACE_OPTIONS,
   TRAVEL_PREFERENCES,
   type BudgetValue,
+  type HotelNeed,
+  type TransportPreference,
+  type TravelPace,
 } from "@/lib/constants";
 import type { GenerateInput } from "@/lib/ai/prompt";
 
@@ -104,6 +112,82 @@ export function parseGenerateInput(body: unknown): ParseInputResult {
       ? raw.customRequirements.trim().slice(0, 200)
       : "";
 
+  const arrivalTimeSlot =
+    typeof raw.arrivalTimeSlot === "string" &&
+    (TIME_SLOT_OPTIONS as readonly string[]).includes(raw.arrivalTimeSlot)
+      ? raw.arrivalTimeSlot
+      : undefined;
+  const departureTimeSlot =
+    typeof raw.departureTimeSlot === "string" &&
+    (TIME_SLOT_OPTIONS as readonly string[]).includes(raw.departureTimeSlot)
+      ? raw.departureTimeSlot
+      : undefined;
+
+  const readExactTime = (value: unknown) =>
+    typeof value === "string" && /^([01]\d|2[0-3]):[0-5]\d$/.test(value)
+      ? value
+      : undefined;
+
+  const arrivalExactTime = readExactTime(raw.arrivalExactTime);
+  const departureExactTime = readExactTime(raw.departureExactTime);
+
+  const hotelNeed: HotelNeed = HOTEL_NEED_OPTIONS.some(
+    (option) => option.value === raw.hotelNeed,
+  )
+    ? (raw.hotelNeed as HotelNeed)
+    : "need_recommend";
+  const hotelDetails =
+    typeof raw.hotelDetails === "string"
+      ? raw.hotelDetails.trim().slice(0, 60)
+      : undefined;
+  const hotelAddress =
+    typeof raw.hotelAddress === "string"
+      ? raw.hotelAddress.trim().slice(0, 120)
+      : undefined;
+  const readCoordinate = (value: unknown, limit: number) =>
+    typeof value === "number" && Number.isFinite(value) && Math.abs(value) <= limit
+      ? value
+      : undefined;
+  const hotelLat = readCoordinate(raw.hotelLat, 90);
+  const hotelLng = readCoordinate(raw.hotelLng, 180);
+  const hasHotelCoordinate = hotelLat !== undefined && hotelLng !== undefined;
+
+  const rawKeywords = Array.isArray(raw.travelKeywords)
+    ? raw.travelKeywords.filter(
+        (item): item is string => typeof item === "string",
+      )
+    : [];
+  const travelKeywords = Array.from(
+    new Set(rawKeywords.filter((item) => TRAVEL_KEYWORDS.includes(item))),
+  ).slice(0, 12);
+
+  const travelPace: TravelPace = TRAVEL_PACE_OPTIONS.some(
+    (option) => option.value === raw.travelPace,
+  )
+    ? (raw.travelPace as TravelPace)
+    : "moderate";
+
+  const transportPreference: TransportPreference =
+    TRANSPORT_PREFERENCE_OPTIONS.some(
+      (option) => option.value === raw.transportPreference,
+    )
+      ? (raw.transportPreference as TransportPreference)
+      : "ai_recommend";
+
+  let durationDays = days;
+  let durationNights = Math.max(0, days - 1);
+  if (startDate && endDate) {
+    const span =
+      Math.floor(
+        (new Date(endDate).getTime() - new Date(startDate).getTime()) /
+          86_400_000,
+      ) + 1;
+    if (span >= 1 && span <= 30) {
+      durationDays = span;
+      durationNights = Math.max(0, span - 1);
+    }
+  }
+
   return {
     ok: true,
     value: {
@@ -119,6 +203,20 @@ export function parseGenerateInput(body: unknown): ParseInputResult {
       children,
       preferences,
       customRequirements: customRequirements || undefined,
+      durationDays,
+      durationNights,
+      arrivalTimeSlot,
+      departureTimeSlot,
+      arrivalExactTime,
+      departureExactTime,
+      hotelNeed,
+      hotelDetails: hotelDetails || undefined,
+      hotelAddress: hotelAddress || undefined,
+      hotelLat: hasHotelCoordinate ? hotelLat : undefined,
+      hotelLng: hasHotelCoordinate ? hotelLng : undefined,
+      travelKeywords,
+      travelPace,
+      transportPreference,
     },
   };
 }

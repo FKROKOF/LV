@@ -18,7 +18,14 @@ import {
   DialogTrigger,
 } from "@/components/ui/dialog";
 
-export function AvatarPicker({ avatarStyle }: { avatarStyle: string }) {
+export function AvatarPicker({
+  avatarStyle,
+  size = "sm",
+}: {
+  avatarStyle: string;
+  /** sm 用于侧边栏，lg 用于「我的」页大头像 */
+  size?: "sm" | "lg";
+}) {
   const router = useRouter();
   const { update } = useSession();
   const [open, setOpen] = useState(false);
@@ -56,10 +63,23 @@ export function AvatarPicker({ avatarStyle }: { avatarStyle: string }) {
         <button
           type="button"
           aria-label="更换头像风格"
-          className="rounded-full ring-offset-background transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2"
+          className="shrink-0 rounded-full ring-offset-background transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2"
         >
-          <Avatar className="h-9 w-9 border shadow-sm">
-            <AvatarFallback className={cn(active.gradient, "text-base text-white")}>
+          <Avatar
+            className={cn(
+              size === "lg"
+                ? "h-20 w-20 border-2 border-white shadow-[0_16px_36px_-24px_rgba(15,23,42,0.55)]"
+                : "h-9 w-9 border shadow-sm",
+            )}
+          >
+            <AvatarFallback
+              className={cn(
+                active.gradient,
+                size === "lg"
+                  ? "text-3xl text-white"
+                  : "text-base text-white",
+              )}
+            >
               {active.emoji}
             </AvatarFallback>
           </Avatar>

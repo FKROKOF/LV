@@ -33,7 +33,7 @@ export function NotificationPanel({ items }: { items: NotificationItem[] }) {
   const unread = items.filter((item) => !item.readAt).length;
 
   return (
-    <Card className="overflow-hidden border-white/60 bg-card/70 backdrop-blur-xl xl:sticky xl:top-24">
+    <Card className="overflow-hidden rounded-3xl border-0 bg-card/85 shadow-[0_8px_30px_rgb(0,0,0,0.04)] backdrop-blur-xl xl:sticky xl:top-24">
       <div className="flex items-center justify-between gap-2 border-b border-border/60 px-4 py-3.5">
         <div className="flex items-center gap-2">
           <span className="section-title">最近通知</span>

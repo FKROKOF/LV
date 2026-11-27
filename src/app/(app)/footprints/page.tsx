@@ -5,9 +5,9 @@ import { History } from "lucide-react";
 import { authOptions } from "@/lib/auth";
 import { prisma } from "@/lib/prisma";
 import { formatDate } from "@/lib/format";
+import { loadTicketViews } from "@/lib/tickets-data";
 import { Button } from "@/components/ui/button";
-import { FootprintsView } from "@/components/footprints/footprints-view";
-import { FootprintProgress } from "@/components/footprints/footprint-progress";
+import { FootprintsMoments } from "@/components/footprints/footprints-moments";
 import { PageBackdrop } from "@/components/layout/page-backdrop";
 import type {
   FootprintPlace,
@@ -26,7 +26,11 @@ function geoKey(lat: number, lng: number) {
   return `${lat.toFixed(2)},${lng.toFixed(2)}`;
 }
 
-export default async function FootprintsPage() {
+export default async function FootprintsPage({
+  searchParams,
+}: {
+  searchParams: { view?: string | string[]; city?: string | string[] };
+}) {
   const session = await getServerSession(authOptions);
   if (!session?.user?.id) redirect("/login");
 
@@ -45,6 +49,7 @@ export default async function FootprintsPage() {
         lng: true,
         notes: true,
         visitDate: true,
+        photos: true,
         trip: { select: { title: true, destination: true, transportMode: true } },
       },
     }),
@@ -185,14 +190,53 @@ export default async function FootprintsPage() {
   ).sort((a, b) => Number(b.label) - Number(a.label));
 
   const latestVisit = checkIns[checkIns.length - 1]?.visitDate;
+  const tickets = await loadTicketViews(session.user.id);
+
+  // 照片墙：一条打卡一张卡片，无照片的记录用纯心得样式展示，按打卡时间倒序
+  const gallery = [...checkIns]
+    .sort((a, b) => new Date(b.visitDate).getTime() - new Date(a.visitDate).getTime())
+    .map((item) => {
+      let photos: string[] = [];
+      try {
+        const parsed = JSON.parse(item.photos);
+        photos = Array.isArray(parsed)
+          ? parsed.filter((value): value is string => typeof value === "string")
+          : [];
+      } catch {
+        photos = [];
+      }
+      return {
+        id: item.id,
+        placeName: item.placeName,
+        city: item.city?.trim() ?? "",
+        date: item.visitDate.toISOString(),
+        notes: item.notes?.trim() ?? "",
+        photos,
+      };
+    })
+    // 既没有照片也没有心得，没有可展示的回忆内容，不进入照片墙
+    .filter((item) => item.photos.length > 0 || item.notes.length > 0);
+
+  const viewParam = Array.isArray(searchParams.view)
+    ? searchParams.view[0]
+    : searchParams.view;
+  const view =
+    viewParam === "tickets"
+      ? "tickets"
+      : viewParam === "gallery"
+        ? "gallery"
+        : "map";
+  const city = Array.isArray(searchParams.city)
+    ? searchParams.city[0]
+    : searchParams.city;
 
   return (
     <div className="relative isolate mx-auto max-w-7xl px-4 py-8 sm:px-6 lg:px-8">
       <PageBackdrop variant="routes" />
       <div className="mb-6 flex flex-wrap items-end justify-between gap-3">
         <div>
-          <p className="eyebrow">Footprints</p>
-          <h1 className="page-title mt-1.5">旅行足迹</h1>
+          <p className="eyebrow">Moments</p>
+          <h1 className="page-title mt-1.5">拾光</h1>
           <p className="mt-2 text-sm text-muted-foreground">
             把去过的远方，一点点点亮在地图上
           </p>
@@ -210,26 +254,25 @@ export default async function FootprintsPage() {
         </Button>
       </div>
 
-      <div className="grid items-start gap-6 xl:grid-cols-[minmax(0,1fr)_300px]">
-        <div className="min-w-0">
-          <FootprintsView
-            places={places}
-            routes={routes}
-            stats={{
-              stations: places.length,
-              distance: totalDistance,
-              photos: photos.length,
-            }}
-          />
-        </div>
-
-        <FootprintProgress
-          total={checkIns.length}
-          provinces={provinces}
-          countries={countries}
-          years={years}
-        />
-      </div>
+      <FootprintsMoments
+        initialView={view}
+        city={city}
+        places={places}
+        routes={routes}
+        stats={{
+          stations: places.length,
+          distance: totalDistance,
+          photos: photos.length,
+        }}
+        progress={{
+          total: checkIns.length,
+          provinces,
+          countries,
+          years,
+        }}
+        tickets={tickets}
+        gallery={gallery}
+      />
     </div>
   );
 }

@@ -1,0 +1,282 @@
+"use client";
+
+import { useMemo, useRef, useState } from "react";
+import { useRouter } from "next/navigation";
+import {
+  Download,
+  Loader2,
+  Pencil,
+  Search,
+  Share2,
+  Ticket,
+} from "lucide-react";
+import { cn } from "@/lib/utils";
+import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
+import { TicketCarousel } from "@/components/tickets/ticket-carousel";
+import { useGenerateTicketImage } from "@/hooks/use-generate-ticket-image";
+import type { TicketView } from "@/components/tickets/types";
+
+type FilterKey = "all" | "recent" | "region";
+
+const FILTERS: { id: FilterKey; label: string }[] = [
+  { id: "all", label: "全部" },
+  { id: "recent", label: "最近旅行" },
+  { id: "region", label: "按地区" },
+];
+
+/** 去掉「市 / 省 / 自治区」后缀，方便地图入口用行程目的地匹配票根城市 */
+function normalizeCityName(value: string) {
+  return value
+    .trim()
+    .replace(/(特别行政区|自治区|省|市)$/, "")
+    .toLowerCase();
+}
+
+/** 按城市名找到对应的票根：先精确匹配，再做去后缀的宽松匹配 */
+function matchCityTicket(tickets: TicketView[], city?: string) {
+  const query = city?.trim();
+  if (!query) return null;
+
+  const exact = tickets.find((ticket) => ticket.cityName === query);
+  if (exact) return exact;
+
+  const target = normalizeCityName(query);
+  if (!target) return null;
+
+  return (
+    tickets.find((ticket) => normalizeCityName(ticket.cityName) === target) ??
+    tickets.find((ticket) => {
+      const name = normalizeCityName(ticket.cityName);
+      return Boolean(name) && (name.includes(target) || target.includes(name));
+    }) ??
+    null
+  );
+}
+
+function RoundAction({
+  icon: Icon,
+  label,
+  onClick,
+  busy = false,
+  disabled = false,
+}: {
+  icon: typeof Pencil;
+  label: string;
+  onClick: () => void;
+  busy?: boolean;
+  disabled?: boolean;
+}) {
+  return (
+    <button
+      type="button"
+      onClick={onClick}
+      disabled={disabled}
+      className={cn(
+        "group flex flex-col items-center gap-1.5",
+        disabled && "opacity-60",
+      )}
+    >
+      <span className="flex h-12 w-12 items-center justify-center rounded-full border border-border/70 bg-card text-foreground shadow-[0_10px_24px_-18px_rgba(15,23,42,0.55)] transition-all duration-250 group-hover:-translate-y-0.5 group-hover:border-primary/30 group-hover:text-primary group-active:scale-95">
+        {busy ? (
+          <Loader2 className="h-[18px] w-[18px] animate-spin" />
+        ) : (
+          <Icon className="h-[18px] w-[18px]" />
+        )}
+      </span>
+      <span className="text-[11px] text-muted-foreground">{label}</span>
+    </button>
+  );
+}
+
+export function TicketsBrowser({
+  tickets,
+  initialCity,
+}: {
+  tickets: TicketView[];
+  /** 从地图 InfoWindow 跳转时带过来的城市，用于直接定位对应票根 */
+  initialCity?: string;
+}) {
+  const router = useRouter();
+  const initialTicket = useMemo(
+    () => matchCityTicket(tickets, initialCity),
+    [tickets, initialCity],
+  );
+  const [keyword, setKeyword] = useState("");
+  const [filter, setFilter] = useState<FilterKey>("all");
+  const [activeId, setActiveId] = useState(
+    initialTicket?.id ?? tickets[0]?.id ?? "",
+  );
+  const cardNodes = useRef(new Map<string, HTMLElement>());
+  const { generating, saveImage, shareImage } = useGenerateTicketImage();
+  const [pendingAction, setPendingAction] = useState<"save" | "share" | null>(
+    null,
+  );
+
+  const filtered = useMemo(() => {
+    const query = keyword.trim().toLowerCase();
+    const list = tickets.filter((ticket) => {
+      if (!query) return true;
+      return [ticket.cityName, ticket.cityPinyin, ticket.region, ticket.country]
+        .join(" ")
+        .toLowerCase()
+        .includes(query);
+    });
+
+    if (filter === "region") {
+      return [...list].sort(
+        (a, b) =>
+          a.region.localeCompare(b.region) ||
+          b.lastVisitDate.localeCompare(a.lastVisitDate),
+      );
+    }
+    if (filter === "recent") {
+      return [...list].sort((a, b) =>
+        b.lastVisitDate.localeCompare(a.lastVisitDate),
+      );
+    }
+    return list;
+  }, [tickets, keyword, filter]);
+
+  const activeTicket =
+    filtered.find((ticket) => ticket.id === activeId) ?? filtered[0] ?? null;
+
+  function openEdit() {
+    router.push(
+      activeTicket
+        ? `/tickets/edit?city=${encodeURIComponent(activeTicket.cityName)}`
+        : "/tickets/edit",
+    );
+  }
+
+  function activeCardNode() {
+    return activeTicket ? cardNodes.current.get(activeTicket.id) ?? null : null;
+  }
+
+  function ticketFileName() {
+    const slug = (activeTicket?.cityPinyin ?? "city-ticket")
+      .toLowerCase()
+      .replace(/\s+/g, "-");
+    return `bovue-${slug}.png`;
+  }
+
+  async function handleSaveImage() {
+    if (!activeTicket) return;
+    setPendingAction("save");
+    try {
+      await saveImage(
+        activeCardNode(),
+        ticketFileName(),
+        `${activeTicket.cityName} 城市票根`,
+      );
+    } finally {
+      setPendingAction(null);
+    }
+  }
+
+  async function handleShare() {
+    if (!activeTicket) return;
+    setPendingAction("share");
+    try {
+      await shareImage(
+        activeCardNode(),
+        ticketFileName(),
+        `${activeTicket.cityName} 城市票根`,
+      );
+    } finally {
+      setPendingAction(null);
+    }
+  }
+
+  return (
+    <div className="w-full">
+      <div className="relative">
+        <Search className="pointer-events-none absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
+        <Input
+          value={keyword}
+          onChange={(event) => setKeyword(event.target.value)}
+          placeholder="搜索城市、拼音或地区"
+          aria-label="搜索票根"
+          className="h-11 rounded-full border-border/70 bg-card/80 pl-10"
+        />
+      </div>
+
+      <div className="mt-3 flex items-center gap-2 overflow-x-auto pb-1">
+        {FILTERS.map((item) => (
+          <button
+            key={item.id}
+            type="button"
+            onClick={() => setFilter(item.id)}
+            className={cn("chip shrink-0", filter === item.id && "chip-active")}
+          >
+            {item.label}
+          </button>
+        ))}
+      </div>
+
+      {filtered.length > 0 ? (
+        <>
+          <div className="mt-4">
+            <TicketCarousel
+              tickets={filtered}
+              initialId={initialTicket?.id}
+              onActiveChange={(ticket) => setActiveId(ticket.id)}
+              onCardMount={(id, node) => {
+                if (node) {
+                  cardNodes.current.set(id, node);
+                } else {
+                  cardNodes.current.delete(id);
+                }
+              }}
+            />
+          </div>
+
+          <div className="mt-5 flex items-start justify-center gap-8">
+            <RoundAction icon={Pencil} label="编辑" onClick={openEdit} />
+            <RoundAction
+              icon={Download}
+              label="保存图片"
+              busy={pendingAction === "save"}
+              disabled={generating}
+              onClick={() => void handleSaveImage()}
+            />
+            <RoundAction
+              icon={Share2}
+              label="分享"
+              busy={pendingAction === "share"}
+              disabled={generating}
+              onClick={() => void handleShare()}
+            />
+          </div>
+
+          <p className="mt-5 text-center text-[11px] tracking-[0.08em] text-muted-foreground/75">
+            共 {filtered.length} 张票根 · 左右滑动切换城市
+          </p>
+        </>
+      ) : (
+        <div className="mx-auto mt-8 flex max-w-sm flex-col items-center gap-3 rounded-3xl border border-dashed border-border/70 bg-card/60 px-6 py-12 text-center">
+          <span className="flex h-12 w-12 items-center justify-center rounded-full bg-secondary text-muted-foreground">
+            <Ticket className="h-5 w-5" />
+          </span>
+          <div>
+            <p className="text-sm font-medium">还没有找到匹配的票根</p>
+            <p className="mt-1 text-xs leading-relaxed text-muted-foreground">
+              换个关键词，或切到「地图视图」完成一次打卡，回来就能收票根了
+            </p>
+          </div>
+          <Button
+            type="button"
+            variant="outline"
+            size="sm"
+            onClick={() => {
+              setKeyword("");
+              setFilter("all");
+            }}
+          >
+            清除筛选
+          </Button>
+        </div>
+      )}
+    </div>
+  );
+}

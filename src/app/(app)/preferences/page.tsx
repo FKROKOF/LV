@@ -22,7 +22,7 @@ export default async function PreferencesPage() {
       <PageBackdrop variant="mist" />
       <div className="mb-7">
         <p className="eyebrow">Preferences</p>
-        <h1 className="page-title mt-1.5">个性化设置</h1>
+        <h1 className="page-title mt-1.5">个性化装扮</h1>
         <p className="mt-2 text-sm text-muted-foreground">
           主题外观、行程展示方式与旅行偏好，都在这里调整
         </p>

@@ -41,11 +41,14 @@ export function FootprintsMap({
   places,
   routes,
   stats,
+  active = true,
   onSelect,
 }: {
   places: FootprintPlace[];
   routes: FootprintRoute[];
   stats: { stations: number; distance: number; photos: number };
+  /** 面板被隐藏后重新显示时，通知高德重新计算尺寸 */
+  active?: boolean;
   onSelect: (place: FootprintPlace) => void;
 }) {
   const containerRef = useRef<HTMLDivElement>(null);
@@ -59,6 +62,15 @@ export function FootprintsMap({
   useEffect(() => {
     selectRef.current = onSelect;
   }, [onSelect]);
+
+  // 从「票根集」切回地图时，容器尺寸可能已变化，需要让高德重新测量
+  useEffect(() => {
+    if (!active) return;
+    const map = mapRef.current;
+    if (!map) return;
+    const frame = requestAnimationFrame(() => map.resize?.());
+    return () => cancelAnimationFrame(frame);
+  }, [active]);
 
   useEffect(() => {
     if (!getAmapJsKey()) {
@@ -188,7 +200,7 @@ export function FootprintsMap({
     <Card className="gradient-frame overflow-hidden border-border/60">
       <CardHeader className="flex-row flex-wrap items-center justify-between gap-2 space-y-0 border-b border-border/60 py-4">
         <CardTitle className="flex items-center gap-2 text-base">
-          足迹地图
+          拾光地图
           <span className="rounded-full bg-secondary/80 px-2 py-0.5 text-[11px] font-normal text-muted-foreground">
             {places.length} 个足迹点
           </span>
@@ -235,7 +247,7 @@ export function FootprintsMap({
                   在 <code className="rounded bg-white/10 px-1">.env</code> 中填写{" "}
                   <code className="rounded bg-white/10 px-1">NEXT_PUBLIC_AMAP_JS_KEY</code> 与{" "}
                   <code className="rounded bg-white/10 px-1">NEXT_PUBLIC_AMAP_SECURITY_CODE</code>
-                  ，重启后即可看到足迹地图。
+                  ，重启后即可看到拾光地图。
                 </p>
               </div>
             </div>

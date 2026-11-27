@@ -42,7 +42,8 @@ const CONCURRENCY = 3;
  * 未来接入 Capacitor 时，仅需替换这里的选择/读取实现（Camera / Media 插件），
  * 上层页面与元数据结构不变。
  */
-export function usePhotoImport() {
+export function usePhotoImport(options: { requireGps?: boolean } = {}) {
+  const requireGps = options.requireGps !== false;
   const [state, setState] = useState<PhotoImportState>(INITIAL_STATE);
   const runningRef = useRef(false);
   const previewUrlsRef = useRef<string[]>([]);
@@ -81,15 +82,16 @@ export function usePhotoImport() {
             exif: true,
             tiff: true,
           });
-          const lat = Number(exif?.latitude);
-          const lng = Number(exif?.longitude);
+          const rawLat = Number(exif?.latitude);
+          const rawLng = Number(exif?.longitude);
+          const hasGps =
+            Number.isFinite(rawLat) &&
+            Number.isFinite(rawLng) &&
+            Math.abs(rawLat) <= 90 &&
+            Math.abs(rawLng) <= 180;
 
-          if (
-            !Number.isFinite(lat) ||
-            !Number.isFinite(lng) ||
-            Math.abs(lat) > 90 ||
-            Math.abs(lng) > 180
-          ) {
+          // 打卡照片必须带定位；仅作为票根封面时允许无 GPS 的照片
+          if (requireGps && !hasGps) {
             setState((prev) => ({
               ...prev,
               processed: prev.processed + 1,
@@ -97,6 +99,9 @@ export function usePhotoImport() {
             }));
             continue;
           }
+
+          const lat = hasGps ? rawLat : 0;
+          const lng = hasGps ? rawLng : 0;
 
           const takenSource =
             exif?.DateTimeOriginal ?? exif?.CreateDate ?? exif?.ModifyDate;
@@ -141,7 +146,7 @@ export function usePhotoImport() {
 
     setState((prev) => ({ ...prev, processing: false }));
     runningRef.current = false;
-  }, []);
+  }, [requireGps]);
 
   return { ...state, importFiles, reset };
 }

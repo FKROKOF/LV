@@ -16,6 +16,7 @@ import {
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
+import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Calendar } from "@/components/ui/calendar";
 import { Slider } from "@/components/ui/slider";
@@ -26,8 +27,23 @@ import {
   PopoverTrigger,
 } from "@/components/ui/popover";
 import { PlaceAutocomplete } from "@/components/trip/place-autocomplete";
+import {
+  HotelPlaceInput,
+  type HotelPlace,
+} from "@/components/trip/hotel-place-input";
 import { PREFERENCE_OPTIONS, PREFERENCE_STORAGE_KEY } from "@/lib/preferences";
-import { BUDGET_OPTIONS, type BudgetValue } from "@/lib/constants";
+import {
+  BUDGET_OPTIONS,
+  HOTEL_NEED_OPTIONS,
+  TIME_SLOT_OPTIONS,
+  TRANSPORT_PREFERENCE_OPTIONS,
+  TRAVEL_KEYWORD_GROUPS,
+  TRAVEL_PACE_OPTIONS,
+  type BudgetValue,
+  type HotelNeed,
+  type TransportPreference,
+  type TravelPace,
+} from "@/lib/constants";
 import { cn } from "@/lib/utils";
 
 const PROGRESS_STEPS = [
@@ -100,6 +116,47 @@ function Counter({
   );
 }
 
+function ChoiceCard({
+  label,
+  hint,
+  active,
+  disabled,
+  onClick,
+}: {
+  label: string;
+  hint: string;
+  active: boolean;
+  disabled?: boolean;
+  onClick: () => void;
+}) {
+  return (
+    <button
+      type="button"
+      role="radio"
+      aria-checked={active}
+      disabled={disabled}
+      onClick={onClick}
+      className={cn(
+        "relative rounded-xl border p-3 text-left transition-all",
+        active
+          ? "border-primary bg-primary/5 shadow-sm"
+          : "bg-card hover:border-primary/40 hover:shadow-sm",
+        disabled && "cursor-not-allowed opacity-60",
+      )}
+    >
+      {active ? (
+        <span className="absolute right-2.5 top-2.5 flex h-4 w-4 items-center justify-center rounded-full bg-primary text-primary-foreground">
+          <Check className="h-2.5 w-2.5" />
+        </span>
+      ) : null}
+      <span className="block pr-5 text-sm font-medium">{label}</span>
+      <span className="mt-0.5 block text-xs text-muted-foreground">
+        {hint}
+      </span>
+    </button>
+  );
+}
+
 export function CreateTripForm() {
   const router = useRouter();
   const [origin, setOrigin] = useState<string[]>([]);
@@ -111,6 +168,18 @@ export function CreateTripForm() {
   const [children, setChildren] = useState(0);
   const [preferences, setPreferences] = useState<string[]>([]);
   const [customRequirements, setCustomRequirements] = useState("");
+  const [arrivalTimeSlot, setArrivalTimeSlot] = useState<string | null>(null);
+  const [departureTimeSlot, setDepartureTimeSlot] = useState<string | null>(
+    null,
+  );
+  const [arrivalExactTime, setArrivalExactTime] = useState("");
+  const [departureExactTime, setDepartureExactTime] = useState("");
+  const [hotelNeed, setHotelNeed] = useState<HotelNeed>("need_recommend");
+  const [hotelPlace, setHotelPlace] = useState<HotelPlace | null>(null);
+  const [travelKeywords, setTravelKeywords] = useState<string[]>([]);
+  const [travelPace, setTravelPace] = useState<TravelPace>("moderate");
+  const [transportPreference, setTransportPreference] =
+    useState<TransportPreference>("ai_recommend");
   const [loading, setLoading] = useState(false);
   const [progressIndex, setProgressIndex] = useState(0);
   const [error, setError] = useState<string | null>(null);
@@ -143,6 +212,21 @@ export function CreateTripForm() {
 
   const tier = budgetTier(budgetAmount);
   const tierMeta = BUDGET_OPTIONS.find((option) => option.value === tier);
+
+  const hasRange = Boolean(range?.from && range?.to);
+  const durationDays =
+    range?.from && range?.to
+      ? differenceInCalendarDays(range.to, range.from) + 1
+      : days;
+  const durationNights = Math.max(0, durationDays - 1);
+
+  function toggleKeyword(keyword: string) {
+    setTravelKeywords((current) =>
+      current.includes(keyword)
+        ? current.filter((item) => item !== keyword)
+        : [...current, keyword],
+    );
+  }
 
   function togglePreference(label: string) {
     setPreferences((current) =>
@@ -178,24 +262,52 @@ export function CreateTripForm() {
     setLoading(true);
     setError(null);
 
+    const payload = {
+      origin: origin[0] ?? "",
+      destination: destinations[0],
+      destinations,
+      days,
+      budget: tier,
+      budgetAmount,
+      startDate: range.from.toISOString(),
+      endDate: range.to.toISOString(),
+      durationDays,
+      durationNights,
+      arrivalTimeSlot: arrivalTimeSlot ?? undefined,
+      departureTimeSlot: departureTimeSlot ?? undefined,
+      arrivalExactTime: arrivalExactTime || undefined,
+      departureExactTime: departureExactTime || undefined,
+      hotelNeed,
+      hotelDetails:
+        hotelNeed === "already_booked" ? hotelPlace?.name : undefined,
+      hotelAddress:
+        hotelNeed === "already_booked"
+          ? (hotelPlace?.address ?? undefined)
+          : undefined,
+      hotelLat:
+        hotelNeed === "already_booked"
+          ? (hotelPlace?.lat ?? undefined)
+          : undefined,
+      hotelLng:
+        hotelNeed === "already_booked"
+          ? (hotelPlace?.lng ?? undefined)
+          : undefined,
+      travelKeywords,
+      travelPace,
+      transportPreference,
+      adults,
+      children,
+      preferences,
+      customRequirements: customRequirements.trim(),
+    };
+
+    console.log("[创建行程] 收集到的旅行偏好数据", payload);
+
     try {
       const response = await fetch("/api/trips/generate", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          origin: origin[0] ?? "",
-          destination: destinations[0],
-          destinations,
-          days,
-          budget: tier,
-          budgetAmount,
-          startDate: range.from.toISOString(),
-          endDate: range.to.toISOString(),
-          adults,
-          children,
-          preferences,
-          customRequirements: customRequirements.trim(),
-        }),
+        body: JSON.stringify(payload),
       });
 
 
@@ -293,6 +405,255 @@ export function CreateTripForm() {
                 />
               </PopoverContent>
             </Popover>
+
+            {/* 自动计算的旅行时长 */}
+            <div className="rounded-xl border border-dashed border-border/80 bg-muted/40 px-4 py-3">
+              <div className="flex items-center justify-between gap-3 text-sm">
+                <span className="font-medium">旅行时长</span>
+                <span
+                  className={cn(
+                    "tabular-nums",
+                    hasRange ? "font-semibold" : "text-muted-foreground",
+                  )}
+                >
+                  {hasRange
+                    ? `${durationDays} 天 · ${durationNights} 晚`
+                    : "选择日期后自动计算"}
+                </span>
+              </div>
+              <p className="mt-1 text-xs text-muted-foreground">
+                由出发与返程日期自动计算，不可手动修改
+              </p>
+            </div>
+          </div>
+
+          {/* 抵达与返程时段 */}
+          <div className="grid gap-5 sm:grid-cols-2">
+            <div className="space-y-3">
+              <Label>抵达时段</Label>
+              <div className="grid grid-cols-3 gap-2" role="radiogroup" aria-label="抵达时段">
+                {TIME_SLOT_OPTIONS.map((slot) => {
+                  const active = arrivalTimeSlot === slot;
+                  return (
+                    <button
+                      key={slot}
+                      type="button"
+                      role="radio"
+                      aria-checked={active}
+                      disabled={loading}
+                      onClick={() =>
+                        setArrivalTimeSlot(active ? null : slot)
+                      }
+                      className={cn(
+                        "rounded-full border px-2 py-1.5 text-xs transition-all",
+                        active
+                          ? "border-primary bg-primary/10 font-medium text-primary shadow-sm"
+                          : "bg-card text-muted-foreground hover:border-primary/40 hover:text-foreground",
+                        loading && "cursor-not-allowed opacity-60",
+                      )}
+                    >
+                      {slot}
+                    </button>
+                  );
+                })}
+              </div>
+              <div className="space-y-1.5">
+                <Label
+                  htmlFor="arrival-exact-time"
+                  className="text-xs font-normal text-muted-foreground"
+                >
+                  具体时间（选填）
+                </Label>
+                <Input
+                  id="arrival-exact-time"
+                  type="time"
+                  value={arrivalExactTime}
+                  onChange={(event) => setArrivalExactTime(event.target.value)}
+                  disabled={loading}
+                  className="h-10"
+                />
+              </div>
+            </div>
+
+            <div className="space-y-3">
+              <Label>返程时段</Label>
+              <div className="grid grid-cols-3 gap-2" role="radiogroup" aria-label="返程时段">
+                {TIME_SLOT_OPTIONS.map((slot) => {
+                  const active = departureTimeSlot === slot;
+                  return (
+                    <button
+                      key={slot}
+                      type="button"
+                      role="radio"
+                      aria-checked={active}
+                      disabled={loading}
+                      onClick={() =>
+                        setDepartureTimeSlot(active ? null : slot)
+                      }
+                      className={cn(
+                        "rounded-full border px-2 py-1.5 text-xs transition-all",
+                        active
+                          ? "border-primary bg-primary/10 font-medium text-primary shadow-sm"
+                          : "bg-card text-muted-foreground hover:border-primary/40 hover:text-foreground",
+                        loading && "cursor-not-allowed opacity-60",
+                      )}
+                    >
+                      {slot}
+                    </button>
+                  );
+                })}
+              </div>
+              <div className="space-y-1.5">
+                <Label
+                  htmlFor="departure-exact-time"
+                  className="text-xs font-normal text-muted-foreground"
+                >
+                  具体时间（选填）
+                </Label>
+                <Input
+                  id="departure-exact-time"
+                  type="time"
+                  value={departureExactTime}
+                  onChange={(event) => setDepartureExactTime(event.target.value)}
+                  disabled={loading}
+                  className="h-10"
+                />
+              </div>
+            </div>
+          </div>
+
+          {/* 酒店需求 */}
+          <div className="space-y-3">
+            <Label>住宿安排</Label>
+            <div className="grid gap-3 sm:grid-cols-2" role="radiogroup" aria-label="住宿安排">
+              {HOTEL_NEED_OPTIONS.map((option) => (
+                <ChoiceCard
+                  key={option.value}
+                  label={option.label}
+                  hint={option.hint}
+                  active={hotelNeed === option.value}
+                  disabled={loading}
+                  onClick={() => setHotelNeed(option.value)}
+                />
+              ))}
+            </div>
+            <div
+              className={cn(
+                "grid grid-cols-1 transition-all duration-300 ease-out",
+                hotelNeed === "already_booked"
+                  ? "grid-rows-[1fr] opacity-100"
+                  : "grid-rows-[0fr] opacity-0",
+              )}
+            >
+              <div
+                className={cn(
+                  "min-w-0",
+                  hotelNeed === "already_booked"
+                    ? "overflow-visible"
+                    : "overflow-hidden",
+                )}
+              >
+                <div className="min-w-0 space-y-2 rounded-xl border bg-muted/20 p-3">
+                  <Label
+                    htmlFor="hotel-details"
+                    className="text-xs font-normal text-muted-foreground"
+                  >
+                    已确定的酒店名称或住宿区域（选填）
+                  </Label>
+                  {hotelNeed === "already_booked" ? (
+                    <HotelPlaceInput
+                      id="hotel-details"
+                      value={hotelPlace}
+                      onChange={setHotelPlace}
+                      city={destinations[0]}
+                      placeholder="搜索酒店，例如：如家酒店 / 解放碑"
+                      disabled={loading}
+                    />
+                  ) : null}
+                  <p className="text-[11px] leading-relaxed text-muted-foreground">
+                    从联想结果中选择后会自动解析为精确地址与经纬度
+                  </p>
+                </div>
+              </div>
+            </div>
+          </div>
+
+          {/* 旅行关键词 */}
+          <div className="space-y-3">
+            <div className="flex items-baseline justify-between">
+              <Label>旅行关键词（可多选）</Label>
+              <span className="text-xs text-muted-foreground">
+                已选 {travelKeywords.length} 项
+              </span>
+            </div>
+            <div className="space-y-3">
+              {TRAVEL_KEYWORD_GROUPS.map((group) => (
+                <div key={group.title} className="space-y-2">
+                  <p className="text-xs font-medium text-muted-foreground">
+                    {group.title}
+                  </p>
+                  <div className="flex flex-wrap gap-2">
+                    {group.options.map((keyword) => {
+                      const active = travelKeywords.includes(keyword);
+                      return (
+                        <button
+                          key={keyword}
+                          type="button"
+                          aria-pressed={active}
+                          disabled={loading}
+                          onClick={() => toggleKeyword(keyword)}
+                          className={cn(
+                            "flex items-center gap-1.5 rounded-full border px-3 py-1.5 text-xs transition-all",
+                            active
+                              ? "border-primary bg-primary/10 font-medium text-primary shadow-sm"
+                              : "bg-card text-muted-foreground hover:border-primary/40 hover:text-foreground",
+                            loading && "cursor-not-allowed opacity-60",
+                          )}
+                        >
+                          {active ? <Check className="h-3 w-3" /> : null}
+                          {keyword}
+                        </button>
+                      );
+                    })}
+                  </div>
+                </div>
+              ))}
+            </div>
+          </div>
+
+          {/* 旅行节奏与交通偏好 */}
+          <div className="space-y-5">
+            <div className="space-y-3">
+              <Label>旅行节奏</Label>
+              <div className="grid gap-2.5 sm:grid-cols-3" role="radiogroup" aria-label="旅行节奏">
+                {TRAVEL_PACE_OPTIONS.map((option) => (
+                  <ChoiceCard
+                    key={option.value}
+                    label={option.label}
+                    hint={option.hint}
+                    active={travelPace === option.value}
+                    disabled={loading}
+                    onClick={() => setTravelPace(option.value)}
+                  />
+                ))}
+              </div>
+            </div>
+
+            <div className="space-y-3">
+              <Label>交通偏好</Label>
+              <div className="grid gap-2.5 sm:grid-cols-3" role="radiogroup" aria-label="交通偏好">
+                {TRANSPORT_PREFERENCE_OPTIONS.map((option) => (
+                  <ChoiceCard
+                    key={option.value}
+                    label={option.label}
+                    hint={option.hint}
+                    active={transportPreference === option.value}
+                    disabled={loading}
+                    onClick={() => setTransportPreference(option.value)}
+                  />
+                ))}
+              </div>
+            </div>
           </div>
 
           {/* 同行人数 */}

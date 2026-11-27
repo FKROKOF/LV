@@ -9,6 +9,7 @@ import { parseItineraryDays, splitSummary } from "@/lib/itinerary";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
 import { TripDetail } from "@/components/trip/trip-detail";
+import { TripExpenses } from "@/components/expenses/trip-expenses";
 
 function parsePhotos(raw: string): string[] {
   try {
@@ -38,8 +39,14 @@ export default async function TripDetailPage({
       destination: true,
       days: true,
       budget: true,
+      budgetAmount: true,
+      adults: true,
+      children: true,
       status: true,
       startDate: true,
+      expenses: {
+        orderBy: [{ date: "desc" }, { id: "desc" }],
+      },
       checkIns: {
         select: {
           id: true,
@@ -69,6 +76,7 @@ export default async function TripDetailPage({
               lat: true,
               lng: true,
               address: true,
+              transitDetails: true,
             },
           },
         },
@@ -176,6 +184,29 @@ export default async function TripDetailPage({
             visitDate: item.visitDate.toISOString(),
             photos: parsePhotos(item.photos),
           }))}
+        />
+      </div>
+
+      <div className="mt-8">
+        <TripExpenses
+          tripId={trip.id}
+          tripTitle={trip.title}
+          expenses={trip.expenses.map((expense) => ({
+            id: expense.id,
+            type: expense.type,
+            title: expense.title,
+            amount: expense.amount,
+            category: expense.category,
+            region: expense.region,
+            payer: expense.payer,
+            date: expense.date.toISOString(),
+            note: expense.note,
+          }))}
+          headcount={trip.adults + trip.children}
+          budgetAmount={trip.budgetAmount}
+          defaultRegion={trip.destination}
+          defaultPayer={session.user.name ?? "我"}
+          defaultDate={new Date().toISOString().slice(0, 10)}
         />
       </div>
     </div>

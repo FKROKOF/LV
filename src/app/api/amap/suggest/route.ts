@@ -12,10 +12,15 @@ export async function GET(request: Request) {
 
   const { searchParams } = new URL(request.url);
   const keyword = searchParams.get("q")?.trim();
+  const city = searchParams.get("city")?.trim() || undefined;
   if (!keyword) return NextResponse.json({ items: [] });
 
   try {
-    const items = await suggestPlaces(keyword.slice(0, 30), 6);
+    const items = await suggestPlaces(
+      keyword.slice(0, 30),
+      6,
+      city?.slice(0, 20),
+    );
     return NextResponse.json({ items });
   } catch (error) {
     return amapErrorResponse(error);

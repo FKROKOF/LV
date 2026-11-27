@@ -25,7 +25,7 @@ type Crumb = { label: string; href?: string };
 
 const HOME: Crumb = { label: "首页", href: "/dashboard" };
 const TRIPS: Crumb = { label: "我的行程", href: "/trips" };
-const FOOTPRINTS: Crumb = { label: "旅行足迹", href: "/footprints" };
+const FOOTPRINTS: Crumb = { label: "拾光", href: "/footprints" };
 
 function buildCrumbs(pathname: string): Crumb[] {
   if (pathname === "/dashboard") return [{ label: "首页" }];
@@ -48,9 +48,12 @@ function buildCrumbs(pathname: string): Crumb[] {
   if (/^\/footprints\/[^/]+\/?$/.test(pathname)) {
     return [HOME, FOOTPRINTS, { label: "打卡详情" }];
   }
-  if (pathname === "/footprints") return [HOME, { label: "旅行足迹" }];
+  if (pathname === "/footprints") return [HOME, { label: "拾光" }];
   if (pathname === "/notifications") return [HOME, { label: "通知中心" }];
-  if (pathname === "/preferences") return [HOME, { label: "个性化设置" }];
+  if (pathname === "/profile") return [HOME, { label: "我的" }];
+  if (pathname === "/preferences") {
+    return [HOME, { label: "我的", href: "/profile" }, { label: "个性化装扮" }];
+  }
   return [HOME];
 }
 
@@ -68,6 +71,15 @@ export function AppTopbar({
   const crumbs = buildCrumbs(pathname);
   const avatar = getAvatarStyle(avatarStyle);
 
+  // 票根页使用页面内独立顶栏（返回 / 标题 / 新建），首页有自己的品牌顶栏
+  if (
+    pathname === "/dashboard" ||
+    pathname === "/tickets" ||
+    pathname.startsWith("/tickets/")
+  ) {
+    return null;
+  }
+
   function handleSearch(event: React.FormEvent<HTMLFormElement>) {
     event.preventDefault();
     const value = keyword.trim();
@@ -75,7 +87,7 @@ export function AppTopbar({
   }
 
   return (
-    <header className="sticky top-0 z-30 border-b border-white/50 bg-background/65 pt-[env(safe-area-inset-top)] backdrop-blur-2xl">
+    <header className="sticky top-0 z-30 border-b border-white/50 bg-card/60 pt-[env(safe-area-inset-top)] backdrop-blur-2xl">
       <div className="flex h-16 items-center gap-3 px-4 sm:px-6 lg:px-8">
         <Link href="/dashboard" className="md:hidden" aria-label="Bovue 首页">
           <Image
@@ -165,7 +177,10 @@ export function AppTopbar({
                 </Link>
               </DropdownMenuItem>
               <DropdownMenuItem asChild>
-                <Link href="/preferences">个性化设置</Link>
+                <Link href="/profile">我的</Link>
+              </DropdownMenuItem>
+              <DropdownMenuItem asChild>
+                <Link href="/preferences">个性化装扮</Link>
               </DropdownMenuItem>
               <DropdownMenuSeparator />
               <DropdownMenuItem

@@ -6,7 +6,8 @@ import { useEffect, useState } from "react";
 import { getPhotoBlob } from "@/lib/photo-store";
 import { cn } from "@/lib/utils";
 
-const REMOTE_PHOTO = /^(data:|https?:\/\/)/i;
+// 网络 URL、data URL、站内相对路径（如 /memories/xx.jpg）直接使用，其余视为 IndexedDB Key
+const REMOTE_PHOTO = /^(data:|https?:\/\/|\/(?!\/))/i;
 
 export function isStoredPhotoKey(value: string) {
   return value.startsWith("photo_");

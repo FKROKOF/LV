@@ -242,6 +242,12 @@ export async function PATCH(
       data: { days: JSON.stringify(nextDays) },
     });
 
+    // 名称、坐标或顺序变化后，当天所有路段缓存失效
+    await tx.place.updateMany({
+      where: { itineraryId: place.itineraryId, dayIndex: place.dayIndex },
+      data: { transitDetails: null },
+    });
+
     return updatedPlace;
   });
 
@@ -304,6 +310,12 @@ export async function DELETE(
     await tx.itinerary.update({
       where: { id: place.itinerary.id },
       data: { days: JSON.stringify(nextDays) },
+    });
+
+    // 删除地点后，剩余相邻路段的缓存全部失效
+    await tx.place.updateMany({
+      where: { itineraryId: place.itineraryId, dayIndex: place.dayIndex },
+      data: { transitDetails: null },
     });
   });
 

@@ -6,11 +6,11 @@ import { usePathname } from "next/navigation";
 import { signOut } from "next-auth/react";
 import {
   Bell,
+  CircleUser,
+  Compass,
   LayoutGrid,
   LogOut,
-  MapPinned,
   Route,
-  SlidersHorizontal,
 } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { AvatarPicker } from "@/components/layout/avatar-picker";
@@ -18,8 +18,8 @@ import { AvatarPicker } from "@/components/layout/avatar-picker";
 const NAV_ITEMS = [
   { href: "/dashboard", label: "首页", icon: LayoutGrid, match: "exact" },
   { href: "/trips", label: "我的行程", icon: Route, match: "prefix" },
-  { href: "/footprints", label: "旅行足迹", icon: MapPinned, match: "prefix" },
-  { href: "/preferences", label: "个性化设置", icon: SlidersHorizontal, match: "prefix" },
+  { href: "/footprints", label: "拾光", icon: Compass, match: "prefix" },
+  { href: "/profile", label: "我的", icon: CircleUser, match: "prefix" },
   { href: "/notifications", label: "通知中心", icon: Bell, match: "prefix" },
 ] as const;
 
@@ -73,7 +73,9 @@ export function AppSidebar({
           导航
         </p>
         {NAV_ITEMS.map((item) => {
-          const active = isActive(pathname, item.href, item.match);
+          const active =
+            isActive(pathname, item.href, item.match) ||
+            (item.href === "/profile" && pathname.startsWith("/preferences"));
           const Icon = item.icon;
           return (
             <Link

@@ -1,4 +1,12 @@
-import { BUDGET_OPTIONS, type BudgetValue } from "@/lib/constants";
+import {
+  BUDGET_OPTIONS,
+  TRANSPORT_PREFERENCE_OPTIONS,
+  TRAVEL_PACE_OPTIONS,
+  type BudgetValue,
+  type HotelNeed,
+  type TransportPreference,
+  type TravelPace,
+} from "@/lib/constants";
 
 export type GenerateInput = {
   origin?: string;
@@ -13,6 +21,20 @@ export type GenerateInput = {
   children: number;
   preferences: string[];
   customRequirements?: string;
+  durationDays?: number;
+  durationNights?: number;
+  arrivalTimeSlot?: string;
+  departureTimeSlot?: string;
+  arrivalExactTime?: string;
+  departureExactTime?: string;
+  hotelNeed?: HotelNeed;
+  hotelDetails?: string;
+  hotelAddress?: string;
+  hotelLat?: number;
+  hotelLng?: number;
+  travelKeywords?: string[];
+  travelPace?: TravelPace;
+  transportPreference?: TransportPreference;
 };
 
 export const SYSTEM_PROMPT = `你是一位资深旅行规划师，行程要现实、节奏合理，避免同一天跨区域折返。
@@ -49,6 +71,61 @@ export function buildUserPrompt(input: GenerateInput): string {
       ? `${input.startDate.slice(0, 10)} 至 ${input.endDate.slice(0, 10)}`
       : "未指定";
 
+  const paceValue = input.travelPace ?? "moderate";
+  const transportValue = input.transportPreference ?? "ai_recommend";
+  const pace =
+    TRAVEL_PACE_OPTIONS.find((option) => option.value === paceValue) ??
+    TRAVEL_PACE_OPTIONS[1];
+  const transport =
+    TRANSPORT_PREFERENCE_OPTIONS.find(
+      (option) => option.value === transportValue,
+    ) ?? TRANSPORT_PREFERENCE_OPTIONS[4];
+  const keywords = input.travelKeywords ?? [];
+
+  const PACE_GUIDE: Record<TravelPace, string> = {
+    relaxed:
+      "每天安排约 3-5 个节点（含三餐），其中核心景点 1-2 个，留出充足休息与自由活动时间，避免早出晚归",
+    moderate:
+      "每天安排约 5-7 个节点（含三餐），其中核心景点 2-3 个，节奏均衡，兼顾体验与休息",
+    packed:
+      "每天安排约 7-9 个节点（含三餐），其中核心景点 3-4 个，尽可能充实，但避免同一天跨区域折返",
+  };
+
+  const TRANSPORT_GUIDE: Record<TransportPreference, string> = {
+    transit:
+      "优先步行、地铁与公交，transportHint 必须写清具体线路或站点",
+    taxi: "以打车为主，transportHint 说明大致车程与费用",
+    driving: "以自驾为主，transportHint 提示停车位置与路况",
+    mixed: "根据距离灵活组合步行、公交与打车，选择最省时的方式",
+    ai_recommend: "根据目的地实际情况与路段距离推荐最合适的交通方式",
+  };
+
+  const arrivalText = input.arrivalTimeSlot
+    ? `${input.arrivalTimeSlot}${input.arrivalExactTime ? `（具体 ${input.arrivalExactTime}）` : ""}`
+    : "";
+  const departureText = input.departureTimeSlot
+    ? `${input.departureTimeSlot}${input.departureExactTime ? `（具体 ${input.departureExactTime}）` : ""}`
+    : "";
+
+  const hotelCoordinate =
+    input.hotelLat !== undefined && input.hotelLng !== undefined
+      ? `经纬度 ${input.hotelLng}, ${input.hotelLat}`
+      : "";
+
+  const stayConstraint =
+    input.hotelNeed === "already_booked"
+      ? input.hotelDetails
+        ? `用户已自行安排住宿：${input.hotelDetails}${
+            input.hotelAddress ? `（${input.hotelAddress}）` : ""
+          }${hotelCoordinate ? `，${hotelCoordinate}` : ""}。请把该酒店作为每天行程的起点和终点，住宿节点必须使用该名称`
+        : "用户已自行安排住宿（未提供具体名称）。请不要再推荐新酒店，住宿节点统一标注「用户已订住宿」"
+      : "用户需要推荐酒店。请按预算与动线在方案中推荐具体的住宿区域或酒店（placeCategory=hotel），并在 notes 中说明选择理由";
+
+  const keywordConstraint =
+    keywords.length > 0
+      ? `重点安排与「${keywords.join("、")}」相关的体验，三个方案都要体现，每天至少覆盖一个关键词`
+      : "用户未指定旅行关键词，按目的地特色安排即可";
+
   return `请为以下需求生成 3 套差异化行程方案：
 - 出发地：${input.origin ?? "未指定"}
 - 目的地：${destinationText}
@@ -58,16 +135,37 @@ export function buildUserPrompt(input: GenerateInput): string {
 - 预算档位：${budget?.label ?? input.budget}（${budget?.hint ?? ""}）
 - 预算总额：约 ¥${input.budgetAmount}
 - 旅行偏好：${preferences}
+- 旅行节奏：${pace.label}（${pace.hint}）
+- 交通偏好：${transport.label}（${transport.hint}）
+- 抵达时间：${arrivalText || "未指定"}
+- 返程时间：${departureText || "未指定"}
 ${custom ? `- 用户特殊要求：${custom}` : ""}
 
 要求：三个方案的天数都为 ${input.days} 天，逐日安排具体到景点/餐厅名称，并给出每天的交通方式说明。
-多目的地时请合理安排城市之间的移动与住宿，儿童同行时避免强度过高的路线。${
-    custom
-      ? `
+多目的地时请合理安排城市之间的移动与住宿，儿童同行时避免强度过高的路线。
+
+【本单偏好硬约束，三个方案都必须遵守】
+1. 旅行节奏：${PACE_GUIDE[paceValue]}。每天的 timeBlocks 仍须包含早餐、午餐、晚餐。
+2. 交通偏好：${TRANSPORT_GUIDE[transportValue]}。
+3. 住宿安排：${stayConstraint}。
+4. 旅行关键词：${keywordConstraint}。
+${
+  arrivalText
+    ? `5. 抵达衔接：用户将于 ${arrivalText} 抵达目的地，第一天的第一项活动必须晚于抵达时间，抵达前不得安排景点或正餐；若抵达较晚，当天只安排入住与就近用餐。
+`
+    : ""
+}${
+  departureText
+    ? `6. 返程衔接：用户将于 ${departureText} 返程，最后一天的活动必须在此时间之前结束，并预留至少 2 小时前往机场或车站。
+`
+    : ""
+}${
+  custom
+    ? `
 
 【强约束】用户提出了以下必须遵守的特殊要求，请务必在生成的行程中重点体现并满足：
 【用户要求】：${custom}
 请确保住宿、景点安排、餐饮选择等严格考虑到这些要求，如果用户点名的景点或酒店存在，必须安排进方案中。`
-      : ""
-  }`;
+    : ""
+}`;
 }
