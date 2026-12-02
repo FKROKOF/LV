@@ -1,5 +1,11 @@
+import { PACE_SUGGESTIONS } from "@/config/trip-rules";
+
 export type BudgetValue = "economy" | "comfort" | "luxury";
-export type TripStatus = "generating" | "selected" | "completed";
+export type TripStatus =
+  | "generating"
+  | "pending_selection"
+  | "selected"
+  | "completed";
 
 export const BUDGET_OPTIONS: {
   value: BudgetValue;
@@ -29,6 +35,11 @@ export const TRIP_STATUS_META: Record<
     className:
       "bg-[hsl(var(--sky)/0.12)] text-[hsl(var(--sky))] border-transparent",
   },
+  pending_selection: {
+    label: "待选择",
+    className:
+      "bg-[hsl(var(--sky)/0.12)] text-[hsl(var(--sky))] border-transparent",
+  },
   selected: {
     label: "已生成",
     className:
@@ -53,29 +64,8 @@ export function getTripStatusMeta(status: string) {
   );
 }
 
-/**
- * 表格中展示的状态：结合方案数量区分「生成中」与「已生成」，
- * 列表页的筛选仍沿用 TRIP_STATUS_META。
- */
-export function getTripDisplayStatus(status: string, itineraryCount: number) {
-  if (status === "completed") {
-    return {
-      label: "已完成",
-      className: "bg-muted text-muted-foreground border-transparent",
-    };
-  }
-  if (status === "selected" || itineraryCount > 0) {
-    return {
-      label: "已生成",
-      className:
-        "bg-[hsl(var(--mint)/0.13)] text-[hsl(var(--mint))] border-transparent",
-    };
-  }
-  return {
-    label: "生成中",
-    className:
-      "bg-[hsl(var(--sky)/0.12)] text-[hsl(var(--sky))] border-transparent",
-  };
+export function getTripDisplayStatus(status: string) {
+  return getTripStatusMeta(status);
 }
 
 export const TIME_SLOT_OPTIONS = [
@@ -113,9 +103,21 @@ export const TRAVEL_PACE_OPTIONS: {
   label: string;
   hint: string;
 }[] = [
-  { value: "relaxed", label: "轻松慢游", hint: "每天约 3-5 个点" },
-  { value: "moderate", label: "舒适适中", hint: "每天约 5-7 个点" },
-  { value: "packed", label: "充实探索", hint: "每天约 7-9 个点" },
+  {
+    value: "relaxed",
+    label: "轻松慢游",
+    hint: `每天约 ${PACE_SUGGESTIONS.relaxed.timeBlocks.min}-${PACE_SUGGESTIONS.relaxed.timeBlocks.max} 个点`,
+  },
+  {
+    value: "moderate",
+    label: "舒适适中",
+    hint: `每天约 ${PACE_SUGGESTIONS.moderate.timeBlocks.min}-${PACE_SUGGESTIONS.moderate.timeBlocks.max} 个点`,
+  },
+  {
+    value: "packed",
+    label: "充实探索",
+    hint: `每天约 ${PACE_SUGGESTIONS.packed.timeBlocks.min}-${PACE_SUGGESTIONS.packed.timeBlocks.max} 个点`,
+  },
 ];
 
 export type TransportPreference =

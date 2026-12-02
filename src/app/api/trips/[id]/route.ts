@@ -13,6 +13,17 @@ function parseDate(value: unknown) {
   return Number.isNaN(date.getTime()) ? null : date;
 }
 
+function readPhotoKeys(value: string): string[] {
+  try {
+    const parsed: unknown = JSON.parse(value);
+    return Array.isArray(parsed)
+      ? parsed.filter((item): item is string => typeof item === "string")
+      : [];
+  } catch {
+    return [];
+  }
+}
+
 export async function PATCH(
   request: Request,
   { params }: { params: { id: string } },
@@ -24,7 +35,7 @@ export async function PATCH(
 
   const trip = await prisma.trip.findFirst({
     where: { id: params.id, userId: session.user.id },
-    select: { id: true },
+    select: { id: true, startDate: true, endDate: true },
   });
   if (!trip) {
     return NextResponse.json({ error: "行程不存在" }, { status: 404 });
@@ -73,13 +84,23 @@ export async function PATCH(
   if (body.endDate !== undefined && !endDate) {
     return NextResponse.json({ error: "结束日期格式不正确" }, { status: 400 });
   }
-  if (startDate && endDate && endDate < startDate) {
+  const effectiveStartDate = startDate ?? trip.startDate;
+  const effectiveEndDate = endDate ?? trip.endDate;
+  if (
+    effectiveStartDate &&
+    effectiveEndDate &&
+    effectiveEndDate < effectiveStartDate
+  ) {
     return NextResponse.json({ error: "结束日期不能早于开始日期" }, { status: 400 });
   }
   if (startDate) data.startDate = startDate;
   if (endDate) data.endDate = endDate;
-  if (startDate && endDate) {
-    data.days = Math.round((endDate.getTime() - startDate.getTime()) / 86_400_000) + 1;
+  if ((startDate || endDate) && effectiveStartDate && effectiveEndDate) {
+    data.days =
+      Math.round(
+        (effectiveEndDate.getTime() - effectiveStartDate.getTime()) /
+          86_400_000,
+      ) + 1;
   }
 
   if (body.distance !== undefined) {
@@ -133,18 +154,24 @@ export async function DELETE(
 
   const trip = await prisma.trip.findFirst({
     where: { id: params.id, userId: session.user.id },
-    select: { id: true },
+    select: {
+      id: true,
+      checkIns: { select: { photos: true } },
+      photos: { select: { localDbKey: true } },
+    },
   });
   if (!trip) {
     return NextResponse.json({ error: "行程不存在" }, { status: 404 });
   }
 
-  await prisma.$transaction([
-    prisma.notification.deleteMany({
-      where: { userId: session.user.id, tripId: trip.id },
-    }),
-    prisma.trip.delete({ where: { id: trip.id } }),
-  ]);
+  const photoKeys = Array.from(
+    new Set([
+      ...trip.checkIns.flatMap((checkIn) => readPhotoKeys(checkIn.photos)),
+      ...trip.photos.map((photo) => photo.localDbKey),
+    ]),
+  ).filter((key) => key.startsWith("photo_"));
 
-  return NextResponse.json({ ok: true });
+  await prisma.trip.delete({ where: { id: trip.id } });
+
+  return NextResponse.json({ ok: true, photoKeys });
 }

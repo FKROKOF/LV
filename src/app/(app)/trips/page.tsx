@@ -88,8 +88,10 @@ export default async function TripsPage({
           select: { localDbKey: true },
         },
         itineraries: {
-          where: { isSelected: true },
-          select: { _count: { select: { places: true } } },
+          select: {
+            isSelected: true,
+            _count: { select: { places: true } },
+          },
         },
         _count: { select: { itineraries: true, checkIns: true, photos: true } },
       },
@@ -102,6 +104,7 @@ export default async function TripsPage({
   const counts: Record<"all" | TripStatus, number> = {
     all: keywordTrips.length,
     generating: 0,
+    pending_selection: 0,
     selected: 0,
     completed: 0,
   };
@@ -123,7 +126,9 @@ export default async function TripsPage({
     transportMode: trip.transportMode,
     startDate: trip.startDate?.toISOString() ?? null,
     endDate: trip.endDate?.toISOString() ?? null,
-    stationCount: trip.itineraries[0]?._count.places || trip._count.checkIns,
+    stationCount:
+      trip.itineraries.find((itinerary) => itinerary.isSelected)?._count.places ??
+      trip._count.checkIns,
     photoCount: trip._count.photos,
     coverKey: trip.photos[0]?.localDbKey ?? null,
   }));

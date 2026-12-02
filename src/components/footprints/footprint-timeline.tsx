@@ -27,6 +27,7 @@ import {
 } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
 import { formatDate } from "@/lib/format";
+import { deletePhotoBlobs } from "@/lib/photo-store";
 import {
   CheckInDialog,
   type CheckInValues,
@@ -108,10 +109,12 @@ export function FootprintTimeline({
       });
       const data = (await response.json().catch(() => null)) as {
         error?: string;
+        photoKeys?: string[];
       } | null;
       if (!response.ok) {
         throw new Error(data?.error ?? "删除失败，请稍后重试");
       }
+      await deletePhotoBlobs(data?.photoKeys ?? []);
       toast.success("足迹已删除");
       setDeleting(null);
       await revalidateFootprintViews();
@@ -261,7 +264,7 @@ export function FootprintTimeline({
                                 type="button"
                                 variant="ghost"
                                 size="icon"
-                                className="h-8 w-8 text-muted-foreground"
+                                className="h-11 w-11 text-muted-foreground sm:h-8 sm:w-8"
                                 aria-label={`编辑 ${item.placeName}`}
                                 onClick={() =>
                                   setEditing({
@@ -279,7 +282,7 @@ export function FootprintTimeline({
                                 type="button"
                                 variant="ghost"
                                 size="icon"
-                                className="h-8 w-8 text-muted-foreground hover:text-destructive"
+                                className="h-11 w-11 text-muted-foreground sm:h-8 sm:w-8 hover:text-destructive"
                                 aria-label={`删除 ${item.placeName}`}
                                 onClick={() => setDeleting(item)}
                               >

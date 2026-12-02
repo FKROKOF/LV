@@ -11,10 +11,10 @@ export type TicketCheckInInput = {
   city: string | null;
   province: string | null;
   country: string | null;
-  lat: number;
-  lng: number;
+  lat: number | null;
+  lng: number | null;
   visitDate: Date;
-  photos: string;
+  photoMetadata: { localDbKey: string }[];
   trip?: { destination: string | null } | null;
 };
 
@@ -54,21 +54,6 @@ function resolveCityName(checkIn: TicketCheckInInput) {
   );
 }
 
-/** photos 字段是 JSON 字符串，取出其中的照片 Key / 地址 */
-export function parseTicketPhotos(raw: string): string[] {
-  try {
-    const parsed = JSON.parse(raw);
-    if (!Array.isArray(parsed)) return [];
-    return parsed.filter((item): item is string => typeof item === "string" && item.length > 0);
-  } catch {
-    return [];
-  }
-}
-
-export function countTicketPhotos(raw: string) {
-  return parseTicketPhotos(raw).length;
-}
-
 /** djb2 字符串哈希，用于票号与封面渐变，保证同一城市稳定 */
 export function cityHash(value: string) {
   let hash = 5381;
@@ -84,8 +69,10 @@ export function ticketNoForCity(cityName: string) {
   return `No. ${String(cityHash(cityName) % 10000).padStart(4, "0")}`;
 }
 
-function hasCoordinate(lat: number, lng: number) {
+function hasCoordinate(lat: number | null, lng: number | null) {
   return (
+    lat !== null &&
+    lng !== null &&
     Number.isFinite(lat) &&
     Number.isFinite(lng) &&
     !(Math.abs(lat) < 0.000001 && Math.abs(lng) < 0.000001)
@@ -135,10 +122,13 @@ export function buildCityTickets(
   for (const checkIn of checkIns) {
     const cityName = resolveCityName(checkIn);
     const visited = new Date(checkIn.visitDate).getTime();
-    const photoKeys = parseTicketPhotos(checkIn.photos);
-    const point = hasCoordinate(checkIn.lat, checkIn.lng)
-      ? { lat: checkIn.lat, lng: checkIn.lng }
-      : null;
+    const photoKeys = checkIn.photoMetadata.map((photo) => photo.localDbKey);
+    const point =
+      checkIn.lat !== null &&
+      checkIn.lng !== null &&
+      hasCoordinate(checkIn.lat, checkIn.lng)
+        ? { lat: checkIn.lat, lng: checkIn.lng }
+        : null;
     const existing = accumulator.get(cityName);
 
     if (existing) {

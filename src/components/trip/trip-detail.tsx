@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useMemo, useRef, useState } from "react";
+import dynamic from "next/dynamic";
 import { useRouter } from "next/navigation";
 import {
   BusFront,
@@ -10,7 +11,6 @@ import {
   CheckCircle2,
   ChevronDown,
   ChevronUp,
-  ClipboardCheck,
   Clock,
   Footprints,
   Landmark,
@@ -26,11 +26,8 @@ import {
 } from "lucide-react";
 import { toast } from "sonner";
 import { revalidateFootprintViews } from "@/app/actions";
-import { AmapMap, type MapPlace } from "@/components/map/amap-map";
-import {
-  CheckInDialog,
-  type CheckInValues,
-} from "@/components/footprints/check-in-dialog";
+import type { MapPlace } from "@/components/map/amap-map";
+import type { CheckInValues } from "@/components/footprints/check-in-dialog";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
 import {
@@ -49,18 +46,62 @@ import {
   DialogHeader,
   DialogTitle,
 } from "@/components/ui/dialog";
-import {
-  PlaceDialog,
-  type PlaceDialogEditing,
-} from "@/components/trip/place-dialog";
+import type { PlaceDialogEditing } from "@/components/trip/place-dialog";
 import { TransitExpandable } from "@/components/trip/transit-expandable";
 import { parseLegCache } from "@/lib/amap/leg-types";
 import type { DayPlan, PlaceCategory } from "@/lib/ai/schema";
 import { formatDistance, formatDuration } from "@/lib/format";
 import { cn } from "@/lib/utils";
 import { useXhsSearch } from "@/hooks/use-xhs-search";
-import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { TripChecklist } from "@/components/trip/trip-checklist";
+import {
+  TripDayStrip,
+  getInitialDayNumber,
+} from "@/components/trip/trip-overview";
+import { TripQuickActions } from "@/components/trip/trip-quick-actions";
+
+/** 弹窗与地图按需加载：首屏只带时间线，用户真正打开时再下载对应 chunk。 */
+const PlaceDialog = dynamic(
+  () => import("@/components/trip/place-dialog").then((mod) => mod.PlaceDialog),
+  { ssr: false },
+);
+
+const CheckInDialog = dynamic(
+  () =>
+    import("@/components/footprints/check-in-dialog").then(
+      (mod) => mod.CheckInDialog,
+    ),
+  { ssr: false },
+);
+
+const ShareTripDialog = dynamic(
+  () =>
+    import("@/components/trip/share-trip-dialog").then(
+      (mod) => mod.ShareTripDialog,
+    ),
+  { ssr: false },
+);
+
+const CalendarExportDialog = dynamic(
+  () =>
+    import("@/components/trip/calendar-export-dialog").then(
+      (mod) => mod.CalendarExportDialog,
+    ),
+  { ssr: false },
+);
+
+const AmapMap = dynamic(
+  () => import("@/components/map/amap-map").then((mod) => mod.AmapMap),
+  {
+    ssr: false,
+    loading: () => (
+      <div className="flex h-full w-full items-center justify-center gap-2 rounded-2xl border border-dashed bg-card/60 text-xs text-muted-foreground">
+        <Loader2 className="h-4 w-4 animate-spin" />
+        地图加载中…
+      </div>
+    ),
+  },
+);
 
 export type TripDetailPlace = {
   id: string;
@@ -139,6 +180,7 @@ export function TripDetail({
   dayPlans,
   places,
   checkIns,
+  hotelName = null,
 }: {
   tripId: string;
   tripTitle: string;
@@ -148,6 +190,7 @@ export function TripDetail({
   dayPlans: DayPlan[];
   places: TripDetailPlace[];
   checkIns: TripDetailCheckIn[];
+  hotelName?: string | null;
 }) {
   const router = useRouter();
   const { search: searchXhs } = useXhsSearch();
@@ -181,12 +224,33 @@ export function TripDetail({
   const [routeLoadingDay, setRouteLoadingDay] = useState<number | null>(null);
   const [routeError, setRouteError] = useState<string | null>(null);
   const [amapNotice, setAmapNotice] = useState<string | null>(null);
-  const [mapOpen, setMapOpen] = useState(true);
-  const [activeTab, setActiveTab] = useState(
-    dayPlans.length > 0 ? `day-${dayPlans[0].dayIndex}` : "checklist",
+  const [mapOpen, setMapOpen] = useState(false);
+  const [mapMounted, setMapMounted] = useState(false);
+  const [shareOpen, setShareOpen] = useState(false);
+  const [calendarOpen, setCalendarOpen] = useState(false);
+  const [activeDay, setActiveDay] = useState(() =>
+    getInitialDayNumber(startDate, dayPlans.length),
   );
   const [center, setCenter] = useState<{ lng: number; lat: number } | null>(null);
   const mapPanelRef = useRef<HTMLDivElement>(null);
+  const mapViewportRef = useRef<HTMLDivElement>(null);
+
+  // 地图进入视口（或用户展开）后才挂载，避免折叠时仍然拉取瓦片
+  useEffect(() => {
+    if (mapMounted) return;
+    const node = mapViewportRef.current;
+    if (!node) return;
+    const observer = new IntersectionObserver(
+      (entries) => {
+        if (entries.some((entry) => entry.isIntersecting)) {
+          setMapMounted(true);
+        }
+      },
+      { rootMargin: "200px" },
+    );
+    observer.observe(node);
+    return () => observer.disconnect();
+  }, [mapMounted]);
 
   useEffect(() => {
     setCompleted(tripStatus === "completed");
@@ -494,36 +558,56 @@ export function TripDetail({
     CATEGORY_META[placeAction?.category ?? "attraction"] ?? CATEGORY_META.attraction;
   const PlaceActionIcon = placeActionMeta.icon;
 
+  const dayThemes = dayPlans.map((day) => ({
+    dayIndex: day.dayIndex,
+    theme: day.theme,
+  }));
+  const activeDayPlan =
+    dayPlans.find((day) => day.dayIndex === activeDay) ?? dayPlans[0] ?? null;
+
+  function scrollToId(id: string) {
+    document
+      .getElementById(id)
+      ?.scrollIntoView({ behavior: "smooth", block: "start" });
+  }
+
   return (
     <>
-      <div className="grid gap-6 lg:grid-cols-[minmax(0,1fr)_minmax(340px,420px)]">
+      <div className="space-y-4">
+        <TripDayStrip
+          startDate={startDate}
+          days={Math.max(dayPlans.length, 1)}
+          dayThemes={dayThemes}
+          activeDay={activeDayPlan?.dayIndex ?? 1}
+          onSelectDay={setActiveDay}
+        />
+        <TripQuickActions
+          tripId={tripId}
+          hotelName={hotelName}
+          onOpenBudget={() => scrollToId("trip-expenses")}
+          onOpenMap={() => {
+            setMapOpen(true);
+            window.setTimeout(() => {
+              mapPanelRef.current?.scrollIntoView({
+                behavior: "smooth",
+                block: "start",
+              });
+            }, 60);
+          }}
+          onOpenChecklist={() => scrollToId("trip-checklist")}
+          onShare={() => setShareOpen(true)}
+          onExportCalendar={() => setCalendarOpen(true)}
+        />
+      </div>
+
+      <div className="mt-6 grid gap-6 lg:grid-cols-[minmax(0,1fr)_minmax(340px,420px)]">
       <section className="order-2 space-y-4 lg:order-1">
-        <Tabs value={activeTab} onValueChange={setActiveTab}>
-          <TabsList className="flex w-full justify-start gap-1 overflow-x-auto rounded-full border border-border/60 bg-muted/40 p-1">
-            <TabsTrigger value="checklist" className="shrink-0 gap-1.5">
-              <ClipboardCheck className="h-3.5 w-3.5" />
-              准备清单
-            </TabsTrigger>
-            {dayPlans.map((day) => (
-              <TabsTrigger
-                key={`tab-${day.dayIndex}`}
-                value={`day-${day.dayIndex}`}
-                className="shrink-0"
-              >
-                Day {day.dayIndex}
-              </TabsTrigger>
-            ))}
-          </TabsList>
-
-          <TabsContent value="checklist" className="mt-4">
-            <TripChecklist tripId={tripId} />
-          </TabsContent>
-
-          {dayPlans.map((day) => (
-            <TabsContent
-              key={`content-${day.dayIndex}`}
-              value={`day-${day.dayIndex}`}
-              className="mt-4"
+        {dayPlans
+          .filter((day) => day.dayIndex === activeDayPlan?.dayIndex)
+          .map((day) => (
+            <div
+              key={day.dayIndex}
+              className="animate-in fade-in-0 slide-in-from-bottom-1 duration-300"
             >
               <div>
             <div className="flex flex-wrap items-center justify-between gap-2">
@@ -746,9 +830,12 @@ export function TripDetail({
               })}
             </ol>
               </div>
-            </TabsContent>
+            </div>
           ))}
-        </Tabs>
+
+        <section id="trip-checklist" className="scroll-mt-24 pt-2">
+          <TripChecklist tripId={tripId} />
+        </section>
       </section>
 
       <aside className="order-1 lg:order-2" ref={mapPanelRef}>
@@ -794,19 +881,27 @@ export function TripDetail({
           </div>
 
           <div
+            ref={mapViewportRef}
             className={cn(
               "h-[340px] lg:h-[calc(100vh-11rem)]",
               mapOpen ? "block" : "hidden lg:block",
             )}
           >
-            <AmapMap
-              places={markers}
-              activePlaceId={activePlaceId}
-              route={route}
-              center={center}
-              destination={destination}
-              fallbackPlaces={fallbackPlaces}
-            />
+            {mapMounted ? (
+              <AmapMap
+                places={markers}
+                activePlaceId={activePlaceId}
+                route={route}
+                center={center}
+                destination={destination}
+                fallbackPlaces={fallbackPlaces}
+              />
+            ) : (
+              <div className="flex h-full w-full flex-col items-center justify-center gap-2 rounded-2xl border border-dashed bg-card/60 text-xs text-muted-foreground">
+                <Loader2 className="h-4 w-4 animate-spin" />
+                地图即将加载…
+              </div>
+            )}
           </div>
 
           {amapNotice ? (
@@ -873,6 +968,22 @@ export function TripDetail({
           syncByPlace
           editing={checkInEditing}
           onSaved={() => router.refresh()}
+        />
+      ) : null}
+
+      {shareOpen ? (
+        <ShareTripDialog tripId={tripId} open onOpenChange={setShareOpen} />
+      ) : null}
+
+      {calendarOpen ? (
+        <CalendarExportDialog
+          open
+          onOpenChange={setCalendarOpen}
+          tripId={tripId}
+          tripTitle={tripTitle}
+          destination={destination}
+          startDate={startDate}
+          dayPlans={dayPlans}
         />
       ) : null}
 

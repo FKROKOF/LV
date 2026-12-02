@@ -343,6 +343,7 @@ export function PhotoImporter({ trips }: { trips: ImportTrip[] }) {
           <Button
             type="button"
             variant="outline"
+            className="h-11 sm:h-9"
             onClick={reset}
             disabled={processing || saving}
           >

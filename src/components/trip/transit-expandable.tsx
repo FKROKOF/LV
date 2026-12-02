@@ -396,7 +396,9 @@ export function TransitExpandable({
 
     const request =
       requestsRef.current[mode] ??
-      fetch(`/api/trips/${tripId}/legs/${fromPlaceId}?mode=${mode}`).then(
+      fetch(`/api/trips/${tripId}/legs/${fromPlaceId}?mode=${mode}`, {
+        method: "POST",
+      }).then(
         async (response) => {
           const data = (await response.json()) as LegDetail & { error?: string };
           if (!response.ok) {

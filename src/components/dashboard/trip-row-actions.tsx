@@ -4,6 +4,7 @@ import { useState } from "react";
 import { useRouter } from "next/navigation";
 import { Loader2, Trash2 } from "lucide-react";
 import { toast } from "sonner";
+import { deletePhotoBlobs } from "@/lib/photo-store";
 import { Button } from "@/components/ui/button";
 import {
   Dialog,
@@ -31,7 +32,11 @@ export function TripRowActions({
     setDeleting(true);
     try {
       const response = await fetch(`/api/trips/${tripId}`, { method: "DELETE" });
+      const data = (await response.json().catch(() => null)) as {
+        photoKeys?: string[];
+      } | null;
       if (!response.ok) throw new Error("delete failed");
+      await deletePhotoBlobs(data?.photoKeys ?? []);
       setConfirmOpen(false);
       toast.success("行程已删除");
       router.refresh();
@@ -67,7 +72,7 @@ export function TripRowActions({
           <DialogHeader>
             <DialogTitle>删除这个行程？</DialogTitle>
             <DialogDescription className="leading-relaxed">
-              「{title}」({destination}) 删除后，其方案、地点记录与相关通知将一并移除，且无法恢复。
+              「{title}」({destination}) 将被删除。该行程下的所有方案、打卡、照片和记账将被永久删除，且无法恢复。
             </DialogDescription>
           </DialogHeader>
           <DialogFooter className="gap-2">

@@ -6,6 +6,7 @@ import { authOptions } from "@/lib/auth";
 import { prisma } from "@/lib/prisma";
 import { formatDate } from "@/lib/format";
 import { loadTicketViews } from "@/lib/tickets-data";
+import { cityHash } from "@/lib/tickets";
 import { Button } from "@/components/ui/button";
 import { FootprintsMoments } from "@/components/footprints/footprints-moments";
 import { PageBackdrop } from "@/components/layout/page-backdrop";
@@ -13,6 +14,10 @@ import type {
   FootprintPlace,
   FootprintRoute,
 } from "@/components/footprints/types";
+import type {
+  PassportCity,
+  PassportProfile,
+} from "@/components/tickets/types";
 
 function tally(values: string[]) {
   const map = new Map<string, number>();
@@ -49,7 +54,6 @@ export default async function FootprintsPage({
         lng: true,
         notes: true,
         visitDate: true,
-        photos: true,
         trip: { select: { title: true, destination: true, transportMode: true } },
       },
     }),
@@ -59,6 +63,7 @@ export default async function FootprintsPage({
       select: {
         id: true,
         tripId: true,
+        checkInId: true,
         localDbKey: true,
         lat: true,
         lng: true,
@@ -75,14 +80,28 @@ export default async function FootprintsPage({
 
   type PlaceAccumulator = FootprintPlace & { timestamp: number };
   const placeMap = new Map<string, PlaceAccumulator>();
+  const photoKeysByCheckIn = new Map<string, string[]>();
+  for (const photo of photos) {
+    if (!photo.checkInId) continue;
+    const keys = photoKeysByCheckIn.get(photo.checkInId) ?? [];
+    keys.push(photo.localDbKey);
+    photoKeysByCheckIn.set(photo.checkInId, keys);
+  }
 
   for (const item of checkIns) {
+    if (item.lat === null || item.lng === null) continue;
+
     const key = geoKey(item.lat, item.lng);
     const timestamp = new Date(item.visitDate).getTime();
+    const photoKeys = photoKeysByCheckIn.get(item.id) ?? [];
     const existing = placeMap.get(key);
 
     if (existing) {
       if (item.notes.trim()) existing.notes.push(item.notes);
+      existing.photoKeys = Array.from(
+        new Set([...existing.photoKeys, ...photoKeys]),
+      );
+      existing.photoCount = existing.photoKeys.length;
       existing.timestamp = Math.min(existing.timestamp, timestamp);
       continue;
     }
@@ -97,19 +116,23 @@ export default async function FootprintsPage({
       transportMode: item.trip.transportMode,
       dateLabel: formatDate(item.visitDate),
       notes: item.notes.trim() ? [item.notes] : [],
-      photoKeys: [],
-      photoCount: 0,
+      photoKeys,
+      photoCount: photoKeys.length,
       timestamp,
     });
   }
 
   for (const photo of photos) {
+    // 打卡照片已按 checkInId 归入对应地点；这里只处理相册导入的独立照片
+    if (photo.checkInId || photo.lat === null || photo.lng === null) continue;
     const key = geoKey(photo.lat, photo.lng);
     const timestamp = new Date(photo.takenAt).getTime();
     const existing = placeMap.get(key);
 
     if (existing) {
-      existing.photoKeys.push(photo.localDbKey);
+      existing.photoKeys = Array.from(
+        new Set([...existing.photoKeys, photo.localDbKey]),
+      );
       existing.photoCount = existing.photoKeys.length;
       continue;
     }
@@ -155,6 +178,8 @@ export default async function FootprintsPage({
     }
   >();
   for (const item of checkIns) {
+    if (item.lat === null || item.lng === null) continue;
+
     const route = routeMap.get(item.tripId) ?? {
       tripId: item.tripId,
       transportMode: item.trip.transportMode,
@@ -192,28 +217,123 @@ export default async function FootprintsPage({
   const latestVisit = checkIns[checkIns.length - 1]?.visitDate;
   const tickets = await loadTicketViews(session.user.id);
 
+  // 护照证件栏与印章：以行程创建时填写的目的地 / 出发地 / 日期为准
+  const [account, tripRows] = await Promise.all([
+    prisma.user.findUnique({
+      where: { id: session.user.id },
+      select: { nickname: true, avatarStyle: true, createdAt: true },
+    }),
+    prisma.trip.findMany({
+      where: { userId: session.user.id },
+      orderBy: { createdAt: "asc" },
+      select: {
+        id: true,
+        destination: true,
+        origin: true,
+        startDate: true,
+        createdAt: true,
+      },
+    }),
+  ]);
+
+  const stripCitySuffix = (value: string) =>
+    value.trim().replace(/(特别行政区|自治区|省|市)$/, "");
+
+  const ticketByCity = new Map<string, (typeof tickets)[number]>();
+  tickets.forEach((ticket) => {
+    const key = stripCitySuffix(ticket.cityName);
+    if (key && !ticketByCity.has(key)) ticketByCity.set(key, ticket);
+  });
+
+  const passportCityMap = new Map<string, PassportCity>();
+  tripRows.forEach((trip) => {
+    const key = stripCitySuffix(trip.destination ?? "");
+    if (!key) return;
+
+    const date = (trip.startDate ?? trip.createdAt).toISOString().slice(0, 10);
+    const ticket = ticketByCity.get(key);
+    const existing = passportCityMap.get(key);
+
+    if (existing) {
+      if (date < existing.date) existing.date = date;
+      existing.ticketId ??= ticket?.id;
+      existing.tripId ??= trip.id;
+      return;
+    }
+
+    passportCityMap.set(key, {
+      city: ticket?.cityName || key,
+      date,
+      ticketId: ticket?.id,
+      tripId: trip.id,
+    });
+  });
+
+  // 只有打卡、没有对应行程的城市也补进护照
+  tickets.forEach((ticket) => {
+    const key = stripCitySuffix(ticket.cityName);
+    if (!key || passportCityMap.has(key)) return;
+    passportCityMap.set(key, {
+      city: ticket.cityName,
+      date: ticket.firstVisitDate.slice(0, 10),
+      ticketId: ticket.id,
+    });
+  });
+
+  const passportCities: PassportCity[] = Array.from(
+    passportCityMap.values(),
+  ).sort((a, b) => a.date.localeCompare(b.date));
+
+  const tripTimestamps = tripRows.map((trip) =>
+    (trip.startDate ?? trip.createdAt).getTime(),
+  );
+  const issuedAt = new Date(
+    tripTimestamps.length > 0
+      ? Math.min(...tripTimestamps)
+      : (account?.createdAt ?? new Date()),
+  );
+  const expiresAt = new Date(issuedAt);
+  expiresAt.setFullYear(expiresAt.getFullYear() + 10);
+
+  const originTally = new Map<string, number>();
+  tripRows.forEach((trip) => {
+    const origin = trip.origin?.trim();
+    if (!origin) return;
+    originTally.set(origin, (originTally.get(origin) ?? 0) + 1);
+  });
+  const hometown =
+    Array.from(originTally.entries()).sort((a, b) => b[1] - a[1])[0]?.[0] ??
+    "—";
+
+  const pad = (value: number) => String(value).padStart(2, "0");
+  const formatPassportDate = (value: Date) =>
+    `${value.getFullYear()}/${pad(value.getMonth() + 1)}/${pad(
+      value.getDate(),
+    )}`;
+
+  const passport: PassportProfile = {
+    name: account?.nickname?.trim() || "TRAVELER",
+    passportNo: `BOVUE-${issuedAt.getFullYear()}-${String(
+      (cityHash(session.user.id) % 90) + 10,
+    )}`,
+    issueDate: formatPassportDate(issuedAt),
+    validUntil: formatPassportDate(expiresAt),
+    hometown,
+    totalTrips: tripRows.length,
+    avatarStyle: account?.avatarStyle ?? "sunset",
+  };
+
   // 照片墙：一条打卡一张卡片，无照片的记录用纯心得样式展示，按打卡时间倒序
   const gallery = [...checkIns]
     .sort((a, b) => new Date(b.visitDate).getTime() - new Date(a.visitDate).getTime())
-    .map((item) => {
-      let photos: string[] = [];
-      try {
-        const parsed = JSON.parse(item.photos);
-        photos = Array.isArray(parsed)
-          ? parsed.filter((value): value is string => typeof value === "string")
-          : [];
-      } catch {
-        photos = [];
-      }
-      return {
-        id: item.id,
-        placeName: item.placeName,
-        city: item.city?.trim() ?? "",
-        date: item.visitDate.toISOString(),
-        notes: item.notes?.trim() ?? "",
-        photos,
-      };
-    })
+    .map((item) => ({
+      id: item.id,
+      placeName: item.placeName,
+      city: item.city?.trim() ?? "",
+      date: item.visitDate.toISOString(),
+      notes: item.notes?.trim() ?? "",
+      photos: photoKeysByCheckIn.get(item.id) ?? [],
+    }))
     // 既没有照片也没有心得，没有可展示的回忆内容，不进入照片墙
     .filter((item) => item.photos.length > 0 || item.notes.length > 0);
 
@@ -272,6 +392,8 @@ export default async function FootprintsPage({
         }}
         tickets={tickets}
         gallery={gallery}
+        passport={passport}
+        passportCities={passportCities}
       />
     </div>
   );

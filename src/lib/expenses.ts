@@ -117,6 +117,9 @@ export function parseExpensePayload(body: unknown): ParseResult {
   if (!category) {
     return { ok: false, error: "请选择消费分类" };
   }
+  if (!(EXPENSE_CATEGORIES as readonly string[]).includes(category)) {
+    return { ok: false, error: "消费分类不正确" };
+  }
 
   const region = readText(record.region, 40);
   if (!region) {

@@ -35,7 +35,7 @@ export async function GET(request: Request) {
         lat: true,
         lng: true,
         visitDate: true,
-        photos: true,
+        photoMetadata: { select: { localDbKey: true } },
         trip: { select: { destination: true } },
       },
     }),
@@ -123,7 +123,50 @@ export async function PATCH(request: Request) {
       ? body.themeColor
       : undefined;
 
+  if (
+    typeof coverPhotoUrl === "string" &&
+    coverPhotoUrl.startsWith("photo_")
+  ) {
+    if (!coverPhotoUrl.startsWith(`photo_${session.user.id}_`)) {
+      return NextResponse.json({ error: "封面照片不属于当前账号" }, { status: 400 });
+    }
+    const ownedPhoto = await prisma.photoMeta.findFirst({
+      where: {
+        localDbKey: coverPhotoUrl,
+        trip: { userId: session.user.id },
+      },
+      select: { id: true },
+    });
+    if (!ownedPhoto) {
+      return NextResponse.json({ error: "封面照片不存在" }, { status: 400 });
+    }
+  }
+
   try {
+    const checkIns = await prisma.checkIn.findMany({
+      where: { userId: session.user.id },
+      orderBy: { visitDate: "asc" },
+      select: {
+        city: true,
+        province: true,
+        country: true,
+        lat: true,
+        lng: true,
+        visitDate: true,
+        photoMetadata: { select: { localDbKey: true } },
+        trip: { select: { destination: true } },
+      },
+    });
+    const hasCityCheckIn = buildCityTickets(checkIns, []).some(
+      (ticket) => ticket.cityName === cityName,
+    );
+    if (!hasCityCheckIn) {
+      return NextResponse.json(
+        { error: "该城市还没有打卡记录，请先完成打卡后再保存票根" },
+        { status: 422 },
+      );
+    }
+
     const ticket = await prisma.cityTicket.upsert({
       where: { userId_cityName: { userId: session.user.id, cityName } },
       create: {

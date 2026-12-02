@@ -1,6 +1,14 @@
 import { AiError } from "@/lib/ai/errors";
+import {
+  MAX_TIME_BLOCKS_PER_DAY,
+  MIN_TIME_BLOCKS_PER_DAY,
+  PLACE_CATEGORIES,
+  TRIP_DAY_MAX,
+  TRIP_DAY_MIN,
+  type PlaceCategory,
+} from "@/config/trip-rules";
 
-export type PlaceCategory = "attraction" | "food" | "transport" | "hotel";
+export type { PlaceCategory };
 
 export type TimeBlock = {
   time: string;
@@ -46,19 +54,23 @@ export const TRIP_PLAN_JSON_SCHEMA = {
           summary: { type: "string" },
           days: {
             type: "array",
-            minItems: 2,
-            maxItems: 10,
+            minItems: TRIP_DAY_MIN,
+            maxItems: TRIP_DAY_MAX,
             items: {
               type: "object",
               additionalProperties: false,
               required: ["dayIndex", "theme", "timeBlocks"],
               properties: {
-                dayIndex: { type: "integer", minimum: 1, maximum: 10 },
+                dayIndex: {
+                  type: "integer",
+                  minimum: TRIP_DAY_MIN,
+                  maximum: TRIP_DAY_MAX,
+                },
                 theme: { type: "string" },
                 timeBlocks: {
                   type: "array",
-                  minItems: 4,
-                  maxItems: 8,
+                  minItems: MIN_TIME_BLOCKS_PER_DAY,
+                  maxItems: MAX_TIME_BLOCKS_PER_DAY,
                   items: {
                     type: "object",
                     additionalProperties: false,
@@ -76,7 +88,7 @@ export const TRIP_PLAN_JSON_SCHEMA = {
                       placeName: { type: "string" },
                       placeCategory: {
                         type: "string",
-                        enum: ["attraction", "food", "transport", "hotel"],
+                        enum: PLACE_CATEGORIES,
                       },
                       transportHint: { type: "string" },
                       notes: { type: "string" },
@@ -93,12 +105,6 @@ export const TRIP_PLAN_JSON_SCHEMA = {
 } as const;
 
 const VARIANT_LABELS: VariantLabel[] = ["A", "B", "C"];
-const CATEGORIES: PlaceCategory[] = [
-  "attraction",
-  "food",
-  "transport",
-  "hotel",
-];
 
 function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === "object" && value !== null && !Array.isArray(value);
@@ -134,7 +140,7 @@ function normalizeTimeBlock(raw: unknown): TimeBlock | null {
   if (!activity && !placeName) return null;
 
   const rawCategory = readString(raw.placeCategory);
-  const placeCategory = CATEGORIES.includes(rawCategory as PlaceCategory)
+  const placeCategory = PLACE_CATEGORIES.includes(rawCategory as PlaceCategory)
     ? (rawCategory as PlaceCategory)
     : "attraction";
 
@@ -159,8 +165,11 @@ function normalizeDay(raw: unknown, index: number): DayPlan {
         .filter((block): block is TimeBlock => block !== null)
     : [];
 
-  if (blocks.length < 3) {
-    throw new AiError(`第 ${index + 1} 天的时间安排不足 3 条`, "format");
+  if (blocks.length < MIN_TIME_BLOCKS_PER_DAY) {
+    throw new AiError(
+      `第 ${index + 1} 天的时间安排不足 ${MIN_TIME_BLOCKS_PER_DAY} 条`,
+      "format",
+    );
   }
 
   const hasMeal = blocks.some(

@@ -40,7 +40,7 @@ export default async function ImportPhotosPage() {
       <div className="mb-6">
         <h1 className="page-title">导入相册</h1>
         <p className="mt-2 text-sm leading-relaxed text-muted-foreground">
-          按拍摄时间自动归档到行程，照片只保存在本机。
+          按拍摄时间自动归档到行程。照片保存在本地，仅上传经纬度用于解析地名。
         </p>
       </div>
 

@@ -29,7 +29,7 @@ import { Label } from "@/components/ui/label";
 import { getTripStatusMeta } from "@/lib/constants";
 import { resolveCityCover } from "@/lib/covers";
 import { formatDate } from "@/lib/format";
-import { getPhotoBlob } from "@/lib/photo-store";
+import { deletePhotoBlobs, getPhotoBlob } from "@/lib/photo-store";
 import { cn } from "@/lib/utils";
 
 export type GalleryTrip = {
@@ -176,7 +176,11 @@ function TripGalleryCard({ trip }: { trip: GalleryTrip }) {
       const response = await fetch(`/api/trips/${trip.id}`, {
         method: "DELETE",
       });
+      const data = (await response.json().catch(() => null)) as {
+        photoKeys?: string[];
+      } | null;
       if (!response.ok) throw new Error("delete failed");
+      await deletePhotoBlobs(data?.photoKeys ?? []);
       toast.success("行程已删除");
       setDeleting(false);
       router.refresh();
@@ -543,7 +547,7 @@ function TripGalleryCard({ trip }: { trip: GalleryTrip }) {
           <DialogHeader>
             <DialogTitle>删除这个行程？</DialogTitle>
             <DialogDescription className="leading-relaxed">
-              「{trip.title}」删除后，其方案、打卡记录与相关通知将一并移除，且无法恢复。
+              「{trip.title}」将被删除。该行程下的所有方案、打卡、照片和记账将被永久删除，且无法恢复。
             </DialogDescription>
           </DialogHeader>
           <DialogFooter className="gap-2">

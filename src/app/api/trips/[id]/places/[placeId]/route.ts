@@ -4,15 +4,9 @@ import { revalidatePath } from "next/cache";
 import { authOptions } from "@/lib/auth";
 import { prisma } from "@/lib/prisma";
 import { geocodePlace } from "@/lib/amap/server";
+import { PLACE_CATEGORIES } from "@/config/trip-rules";
 import { insertTimeBlock, parseItineraryDays } from "@/lib/itinerary";
 import type { DayPlan, PlaceCategory, TimeBlock } from "@/lib/ai/schema";
-
-const CATEGORIES: PlaceCategory[] = [
-  "attraction",
-  "food",
-  "transport",
-  "hotel",
-];
 const TIME_PATTERN = /^([01]\d|2[0-3]):[0-5]\d$/;
 
 type OwnedPlace = {
@@ -105,7 +99,7 @@ export async function PATCH(
   }
   if (
     rawCategory !== undefined &&
-    !CATEGORIES.includes(rawCategory as PlaceCategory)
+    !PLACE_CATEGORIES.includes(rawCategory as PlaceCategory)
   ) {
     return NextResponse.json({ error: "地点类别不正确" }, { status: 400 });
   }
@@ -193,6 +187,36 @@ export async function PATCH(
     });
   }
 
+  // 移动仅影响相邻关系变化的路段；改名还需使原入站与当前出站缓存失效
+  const invalidatedPlaceIds = new Set<string>();
+  if (nameChanged) invalidatedPlaceIds.add(place.id);
+  if (timeChanged && currentDay) {
+    for (const entry of reindex) {
+      const oldNextIndex =
+        entry.oldIndex + 1 < currentDay.timeBlocks.length
+          ? entry.oldIndex + 1
+          : null;
+      const newNextIndex = reindex[entry.newIndex + 1]?.oldIndex ?? null;
+      const nextPlaceRenamed =
+        nameChanged && newNextIndex === place.sortOrder;
+      if (oldNextIndex === newNextIndex && !nextPlaceRenamed) continue;
+      const sibling = siblings.find(
+        (item) => item.sortOrder === entry.oldIndex,
+      );
+      if (sibling) invalidatedPlaceIds.add(sibling.id);
+    }
+  } else if (nameChanged) {
+    const previous = await prisma.place.findFirst({
+      where: {
+        itineraryId: place.itineraryId,
+        dayIndex: place.dayIndex,
+        sortOrder: place.sortOrder - 1,
+      },
+      select: { id: true },
+    });
+    if (previous) invalidatedPlaceIds.add(previous.id);
+  }
+
   const updated = await prisma.$transaction(async (tx) => {
     const updatedPlace = await tx.place.update({
       where: { id: place.id },
@@ -242,11 +266,12 @@ export async function PATCH(
       data: { days: JSON.stringify(nextDays) },
     });
 
-    // 名称、坐标或顺序变化后，当天所有路段缓存失效
-    await tx.place.updateMany({
-      where: { itineraryId: place.itineraryId, dayIndex: place.dayIndex },
-      data: { transitDetails: null },
-    });
+    if (invalidatedPlaceIds.size > 0) {
+      await tx.place.updateMany({
+        where: { id: { in: Array.from(invalidatedPlaceIds) } },
+        data: { transitDetails: null },
+      });
+    }
 
     return updatedPlace;
   });
@@ -293,6 +318,9 @@ export async function DELETE(
     where: { itineraryId: place.itineraryId, dayIndex: place.dayIndex },
     select: { id: true, sortOrder: true },
   });
+  const previousPlace = siblings.find(
+    (sibling) => sibling.sortOrder === place.sortOrder - 1,
+  );
 
   await prisma.$transaction(async (tx) => {
     await tx.place.delete({ where: { id: place.id } });
@@ -312,11 +340,13 @@ export async function DELETE(
       data: { days: JSON.stringify(nextDays) },
     });
 
-    // 删除地点后，剩余相邻路段的缓存全部失效
-    await tx.place.updateMany({
-      where: { itineraryId: place.itineraryId, dayIndex: place.dayIndex },
-      data: { transitDetails: null },
-    });
+    // 仅原前驱的下一地点发生变化，其余当天缓存继续保留
+    if (previousPlace) {
+      await tx.place.update({
+        where: { id: previousPlace.id },
+        data: { transitDetails: null },
+      });
+    }
   });
 
   revalidatePath(`/trips/${params.id}`);

@@ -2,7 +2,6 @@
 
 import { useCallback, useRef, useState } from "react";
 import { Capacitor } from "@capacitor/core";
-import { toPng } from "html-to-image";
 import { toast } from "sonner";
 
 /**
@@ -77,6 +76,7 @@ export function useGenerateTicketImage() {
       await document.fonts.ready;
     }
 
+    const { toPng } = await import("html-to-image");
     return toPng(node, {
       cacheBust: true,
       pixelRatio: Math.min(3, Math.max(2, window.devicePixelRatio || 2)),
@@ -84,8 +84,13 @@ export function useGenerateTicketImage() {
   }, []);
 
   const saveImage = useCallback(
-    async (node: HTMLElement | null, fileName: string, title: string) => {
-      if (!node || runningRef.current) return;
+    async (
+      node: HTMLElement | null,
+      fileName: string,
+      title: string,
+      messages?: { success?: string; error?: string },
+    ) => {
+      if (!node || runningRef.current) return false;
       runningRef.current = true;
       setGenerating(true);
       try {
@@ -95,12 +100,14 @@ export function useGenerateTicketImage() {
           toast.success("已打开系统面板，可保存到相册");
         } else {
           triggerDownload(dataUrl, fileName);
-          toast.success("票根图片已保存");
+          toast.success(messages?.success ?? "票根图片已保存");
         }
+        return true;
       } catch (error) {
         if (!isCancelled(error)) {
-          toast.error("生成票根图片失败，请稍后重试");
+          toast.error(messages?.error ?? "生成票根图片失败，请稍后重试");
         }
+        return false;
       } finally {
         runningRef.current = false;
         setGenerating(false);

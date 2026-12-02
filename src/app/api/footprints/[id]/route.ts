@@ -4,24 +4,18 @@ import { authOptions } from "@/lib/auth";
 import { prisma } from "@/lib/prisma";
 import { geocodePlace, reverseGeocode } from "@/lib/amap/server";
 import { amapErrorResponse } from "@/lib/amap/http";
+import {
+  PhotoMetadataError,
+  parseCheckInPhotoReferences,
+  readCheckInPhotoReferences,
+  syncCheckInPhotoMetadata,
+} from "@/lib/photo-metadata";
+import { syncTripVisitState } from "@/lib/trip-state";
 
 function parseVisitDate(value: unknown) {
   if (typeof value !== "string" || !value.trim()) return null;
   const date = new Date(value);
   return Number.isNaN(date.getTime()) ? null : date;
-}
-
-function parsePhotos(value: unknown) {
-  if (!Array.isArray(value)) return [];
-  return value
-    .filter((item): item is string => typeof item === "string")
-    .map((item) => item.trim())
-    .filter((item) => {
-      // IndexedDB Key（照片存本机）或网络 / data URL
-      if (item.startsWith("photo_")) return item.length <= 80;
-      if (item.startsWith("data:image/")) return item.length <= 4_000_000;
-      return /^https?:\/\//i.test(item) && item.length <= 2048;
-    });
 }
 
 export async function PATCH(
@@ -37,7 +31,12 @@ export async function PATCH(
     where: { id: params.id, userId: session.user.id },
     select: {
       id: true,
+      tripId: true,
       placeName: true,
+      photos: true,
+      lat: true,
+      lng: true,
+      visitDate: true,
       trip: { select: { destination: true } },
     },
   });
@@ -54,6 +53,9 @@ export async function PATCH(
 
   if (body?.visitDate && !visitDate) {
     return NextResponse.json({ error: "打卡日期格式不正确" }, { status: 400 });
+  }
+  if (body?.placeName !== undefined && !placeName) {
+    return NextResponse.json({ error: "打卡地点不能为空" }, { status: 400 });
   }
 
   try {
@@ -82,18 +84,65 @@ export async function PATCH(
     }
     if (notes !== undefined) data.notes = notes;
     if (visitDate) data.visitDate = visitDate;
+
+    const currentPhotos = readCheckInPhotoReferences(checkIn.photos);
+    let syncedPhotos = currentPhotos;
     if (Array.isArray(body?.photos)) {
-      data.photos = JSON.stringify(parsePhotos(body.photos));
+      const nextPhotos = parseCheckInPhotoReferences(
+        body.photos,
+        session.user.id,
+      );
+      const basePhotos = Array.isArray(body?.basePhotos)
+        ? parseCheckInPhotoReferences(body.basePhotos, session.user.id)
+        : currentPhotos;
+      if (!nextPhotos || !basePhotos) {
+        return NextResponse.json(
+          { error: "照片数据不合法或不属于当前账号" },
+          { status: 400 },
+        );
+      }
+
+      const removedPhotos = new Set(
+        basePhotos.filter((photo) => !nextPhotos.includes(photo)),
+      );
+      const addedPhotos = nextPhotos.filter(
+        (photo) => !basePhotos.includes(photo),
+      );
+
+      // 三方合并：只应用本次新增与删除，不重放客户端的旧照片快照
+      syncedPhotos = Array.from(
+        new Set([
+          ...currentPhotos.filter((photo) => !removedPhotos.has(photo)),
+          ...addedPhotos,
+        ]),
+      );
+      data.photos = JSON.stringify(syncedPhotos);
     }
 
-    const updated = await prisma.checkIn.update({
-      where: { id: checkIn.id },
-      data,
-      select: { id: true, placeName: true },
+    const updated = await prisma.$transaction(async (tx) => {
+      const result = await tx.checkIn.update({
+        where: { id: checkIn.id },
+        data,
+        select: { id: true, placeName: true },
+      });
+      await syncCheckInPhotoMetadata(tx, {
+        checkInId: checkIn.id,
+        tripId: checkIn.tripId,
+        userId: session.user.id,
+        placeName: data.placeName ?? checkIn.placeName,
+        visitDate: data.visitDate ?? checkIn.visitDate,
+        lat: data.lat ?? checkIn.lat,
+        lng: data.lng ?? checkIn.lng,
+        photos: syncedPhotos,
+      });
+      return result;
     });
 
     return NextResponse.json({ checkIn: updated });
   } catch (error) {
+    if (error instanceof PhotoMetadataError) {
+      return NextResponse.json({ error: error.message }, { status: 400 });
+    }
     return amapErrorResponse(error);
   }
 }
@@ -109,21 +158,25 @@ export async function DELETE(
 
   const checkIn = await prisma.checkIn.findFirst({
     where: { id: params.id, userId: session.user.id },
-    select: { id: true, tripId: true },
+    select: {
+      id: true,
+      tripId: true,
+      photos: true,
+    },
   });
   if (!checkIn) {
     return NextResponse.json({ error: "足迹不存在" }, { status: 404 });
   }
 
-  await prisma.checkIn.delete({ where: { id: checkIn.id } });
-
-  const remaining = await prisma.checkIn.count({
-    where: { tripId: checkIn.tripId, userId: session.user.id },
-  });
-  await prisma.trip.update({
-    where: { id: checkIn.tripId },
-    data: { isVisited: remaining > 0 },
+  await prisma.$transaction(async (tx) => {
+    await tx.checkIn.delete({ where: { id: checkIn.id } });
+    await syncTripVisitState(checkIn.tripId, tx);
   });
 
-  return NextResponse.json({ ok: true });
+  return NextResponse.json({
+    ok: true,
+    photoKeys: readCheckInPhotoReferences(checkIn.photos).filter((key) =>
+      key.startsWith("photo_"),
+    ),
+  });
 }

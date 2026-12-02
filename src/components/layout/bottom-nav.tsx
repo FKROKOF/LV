@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { CircleUser, Compass, LayoutGrid, Route } from "lucide-react";
+import { CircleUser, Compass, LayoutGrid, Route, Users } from "lucide-react";
 import { cn } from "@/lib/utils";
 
 const ITEMS = [
@@ -19,6 +19,12 @@ const ITEMS = [
     active: (pathname: string) =>
       pathname === "/trips" ||
       (pathname.startsWith("/trips/") && !pathname.startsWith("/trips/create")),
+  },
+  {
+    href: "/companions",
+    label: "同行旅伴",
+    icon: Users,
+    active: (pathname: string) => pathname.startsWith("/companions"),
   },
   {
     // 拾光 = 足迹地图 + 城市票根，票根已并入该模块
@@ -57,7 +63,7 @@ export function BottomNav() {
             >
               <span
                 className={cn(
-                  "flex h-8 w-14 items-center justify-center rounded-full transition-all duration-250",
+                  "flex h-8 w-full max-w-[3.5rem] items-center justify-center rounded-full transition-all duration-250",
                   active ? "bg-primary/10" : "bg-transparent",
                 )}
               >

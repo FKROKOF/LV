@@ -12,7 +12,6 @@ import {
   RefreshCw,
   RotateCcw,
 } from "lucide-react";
-import { getAmapJsKey, loadAmap } from "@/lib/amap/loader";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import {
@@ -73,15 +72,11 @@ export function FootprintsMap({
   }, [active]);
 
   useEffect(() => {
-    if (!getAmapJsKey()) {
-      setStatus("missing");
-      return;
-    }
-
     let cancelled = false;
     setStatus("loading");
 
-    loadAmap()
+    import("@/lib/amap/loader")
+      .then(({ loadAmap }) => loadAmap())
       .then((AMap) => {
         if (cancelled || !containerRef.current || mapRef.current) return;
 
@@ -105,8 +100,13 @@ export function FootprintsMap({
 
         setStatus("ready");
       })
-      .catch(() => {
-        if (!cancelled) setStatus("error");
+      .catch((error: unknown) => {
+        if (cancelled) return;
+        setStatus(
+          error instanceof Error && error.message === "AMAP_JS_KEY_MISSING"
+            ? "missing"
+            : "error",
+        );
       });
 
     return () => {
@@ -241,13 +241,10 @@ export function FootprintsMap({
               </span>
               <div>
                 <p className="text-sm font-medium text-slate-100">
-                  还没有配置高德 JS API Key
+                  地图服务暂未开启
                 </p>
                 <p className="mt-1 text-xs leading-relaxed text-slate-400">
-                  在 <code className="rounded bg-white/10 px-1">.env</code> 中填写{" "}
-                  <code className="rounded bg-white/10 px-1">NEXT_PUBLIC_AMAP_JS_KEY</code> 与{" "}
-                  <code className="rounded bg-white/10 px-1">NEXT_PUBLIC_AMAP_SECURITY_CODE</code>
-                  ，重启后即可看到拾光地图。
+                  地图由平台统一提供，开启后会自动显示拾光地图；期间打卡记录仍可正常查看。
                 </p>
               </div>
             </div>

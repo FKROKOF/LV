@@ -31,7 +31,12 @@ import {
   HotelPlaceInput,
   type HotelPlace,
 } from "@/components/trip/hotel-place-input";
-import { PREFERENCE_OPTIONS, PREFERENCE_STORAGE_KEY } from "@/lib/preferences";
+import {
+  PREFERENCE_OPTIONS,
+  PREFERENCE_STORAGE_KEY,
+  isPreferenceId,
+  parsePreferences,
+} from "@/lib/preferences";
 import {
   BUDGET_OPTIONS,
   HOTEL_NEED_OPTIONS,
@@ -44,6 +49,7 @@ import {
   type TransportPreference,
   type TravelPace,
 } from "@/lib/constants";
+import { TRIP_DAY_MAX, TRIP_DAY_MIN } from "@/config/trip-rules";
 import { cn } from "@/lib/utils";
 
 const PROGRESS_STEPS = [
@@ -53,9 +59,7 @@ const PROGRESS_STEPS = [
   "正在生成 3 套差异化方案…",
 ];
 
-const QUICK_DAYS = [1, 3, 5, 7, 10];
-const MIN_DAYS = 1;
-const MAX_DAYS = 10;
+const QUICK_DAYS = [1, 3, 5, 7, TRIP_DAY_MAX];
 const BUDGET_MIN = 1000;
 const BUDGET_MAX = 50000;
 const BUDGET_STEP = 500;
@@ -184,19 +188,54 @@ export function CreateTripForm() {
   const [progressIndex, setProgressIndex] = useState(0);
   const [error, setError] = useState<string | null>(null);
 
-  // 从「旅行偏好」页保存的本地偏好中预填
+  // 本地缓存先预填，账号偏好返回后覆盖并同步缓存
   useEffect(() => {
-    try {
-      const raw = window.localStorage.getItem(PREFERENCE_STORAGE_KEY);
-      const ids: unknown = raw ? JSON.parse(raw) : [];
-      if (!Array.isArray(ids)) return;
+    const applyPreferences = (ids: string[]) => {
       const labels = ids
         .map((id) => PREFERENCE_OPTIONS.find((option) => option.id === id)?.label)
         .filter((label): label is string => Boolean(label));
-      if (labels.length > 0) setPreferences(labels);
+      setPreferences(labels);
+    };
+
+    try {
+      applyPreferences(
+        parsePreferences(window.localStorage.getItem(PREFERENCE_STORAGE_KEY)),
+      );
     } catch {
-      // 忽略损坏的本地数据
+      // 本地缓存不可用时按空选择处理
     }
+
+    let active = true;
+    async function syncAccountPreferences() {
+      try {
+        const response = await fetch("/api/user/settings");
+        const data = (await response.json().catch(() => null)) as {
+          preferences?: unknown;
+        } | null;
+        const ids: unknown = data?.preferences;
+        if (!response.ok || !active || !Array.isArray(ids)) return;
+
+        const accountPreferences = Array.from(
+          new Set(ids.filter(isPreferenceId)),
+        );
+        applyPreferences(accountPreferences);
+        try {
+          window.localStorage.setItem(
+            PREFERENCE_STORAGE_KEY,
+            JSON.stringify(accountPreferences),
+          );
+        } catch {
+          // 账号偏好已生效，本地缓存不可用时静默降级
+        }
+      } catch {
+        // 请求失败时保留本地缓存预填
+      }
+    }
+
+    void syncAccountPreferences();
+    return () => {
+      active = false;
+    };
   }, []);
 
   useEffect(() => {
@@ -237,11 +276,17 @@ export function CreateTripForm() {
   }
 
   function handleRangeSelect(next?: DateRange) {
-    setRange(next);
     if (next?.from && next?.to) {
       const span = differenceInCalendarDays(next.to, next.from) + 1;
-      setDays(Math.min(MAX_DAYS, Math.max(MIN_DAYS, span)));
+      if (span > TRIP_DAY_MAX) {
+        toast.error(`日期范围不能超过 ${TRIP_DAY_MAX} 天`);
+        return;
+      }
+      setRange(next);
+      setDays(Math.max(TRIP_DAY_MIN, span));
+      return;
     }
+    setRange(next);
   }
 
   async function handleSubmit(event: React.FormEvent<HTMLFormElement>) {
@@ -300,8 +345,6 @@ export function CreateTripForm() {
       preferences,
       customRequirements: customRequirements.trim(),
     };
-
-    console.log("[创建行程] 收集到的旅行偏好数据", payload);
 
     try {
       const response = await fetch("/api/trips/generate", {
@@ -685,7 +728,11 @@ export function CreateTripForm() {
           <div className="space-y-3">
             <div className="flex items-baseline justify-between">
               <Label>行程天数</Label>
-              <span className="text-xs text-muted-foreground">1–10 天</span>
+              <span className="text-xs text-muted-foreground">
+                {hasRange
+                  ? "由日期区间计算"
+                  : `${TRIP_DAY_MIN}–${TRIP_DAY_MAX} 天`}
+              </span>
             </div>
             <div className="flex flex-wrap gap-2">
               {QUICK_DAYS.map((value) => (
@@ -695,7 +742,7 @@ export function CreateTripForm() {
                   variant={days === value ? "default" : "outline"}
                   size="sm"
                   className="rounded-full px-4"
-                  disabled={loading}
+                  disabled={loading || hasRange}
                   onClick={() => setDays(value)}
                 >
                   {value} 天
@@ -705,10 +752,10 @@ export function CreateTripForm() {
             <div className="flex items-center gap-4 pt-1">
               <Slider
                 value={[days]}
-                min={MIN_DAYS}
-                max={MAX_DAYS}
+                min={TRIP_DAY_MIN}
+                max={TRIP_DAY_MAX}
                 step={1}
-                disabled={loading}
+                disabled={loading || hasRange}
                 onValueChange={([value]) => setDays(value)}
                 aria-label="行程天数"
               />

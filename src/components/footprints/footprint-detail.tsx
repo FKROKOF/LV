@@ -5,6 +5,7 @@
 import { useRef, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
+import { useSession } from "next-auth/react";
 import {
   ArrowLeft,
   CalendarDays,
@@ -37,12 +38,9 @@ import {
   type CheckInValues,
 } from "@/components/footprints/check-in-dialog";
 import { PhotoLightbox } from "@/components/footprints/photo-lightbox";
-import {
-  CheckInPhoto,
-  isStoredPhotoKey,
-} from "@/components/footprints/checkin-photo";
+import { CheckInPhoto } from "@/components/footprints/checkin-photo";
 import { compressAndStorePhoto, isImageFile } from "@/lib/photo-processing";
-import { deletePhotoBlob } from "@/lib/photo-store";
+import { deletePhotoBlobs } from "@/lib/photo-store";
 import { isNativeApp, pickNativePhotos } from "@/lib/photo-picker";
 
 export type DetailCheckIn = {
@@ -75,6 +73,7 @@ function formatRange(start: string | null, end: string | null) {
 
 export function FootprintDetail({ trip }: { trip: TripDetail }) {
   const router = useRouter();
+  const { data: session } = useSession();
   const [addOpen, setAddOpen] = useState(false);
   const [editing, setEditing] = useState<CheckInValues | null>(null);
   const [deleting, setDeleting] = useState<DetailCheckIn | null>(null);
@@ -117,15 +116,13 @@ export function FootprintDetail({ trip }: { trip: TripDetail }) {
       });
       const data = (await response.json().catch(() => null)) as {
         error?: string;
+        photoKeys?: string[];
       } | null;
       if (!response.ok) {
         throw new Error(data?.error ?? "删除失败，请稍后重试");
       }
+      await deletePhotoBlobs(data?.photoKeys ?? deleting.photos);
       toast.success("打卡已删除");
-      const storedKeys = deleting.photos.filter(isStoredPhotoKey);
-      await Promise.all(
-        storedKeys.map((key) => deletePhotoBlob(key).catch(() => undefined)),
-      );
       setDeleting(null);
       await revalidateFootprintViews();
       router.refresh();
@@ -142,15 +139,39 @@ export function FootprintDetail({ trip }: { trip: TripDetail }) {
       toast.error("请选择图片文件");
       return;
     }
+    const userId = session?.user?.id;
+    if (!userId) {
+      toast.error("登录状态已失效，请重新登录");
+      return;
+    }
 
+    let keys: string[] = [];
+    let persisted = false;
     setUploadingId(target.id);
     try {
-      // 压缩后写入 IndexedDB，数据库只保存 Key
-      const keys = await Promise.all(selected.map(compressAndStorePhoto));
+      // 每张独立处理，成功的 Key 始终保留并继续入库
+      const results = await Promise.allSettled(
+        selected.map((file) => compressAndStorePhoto(file, userId)),
+      );
+      keys = results
+        .filter(
+          (result): result is PromiseFulfilledResult<string> =>
+            result.status === "fulfilled",
+        )
+        .map((result) => result.value);
+      const failed = selected.length - keys.length;
+      if (keys.length === 0) {
+        toast.warning(`0 张成功，${failed} 张失败`);
+        return;
+      }
+
       const response = await fetch(`/api/footprints/${target.id}`, {
         method: "PATCH",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ photos: [...target.photos, ...keys] }),
+        body: JSON.stringify({
+          photos: [...target.photos, ...keys],
+          basePhotos: target.photos,
+        }),
       });
       const data = (await response.json().catch(() => null)) as {
         error?: string;
@@ -158,10 +179,17 @@ export function FootprintDetail({ trip }: { trip: TripDetail }) {
       if (!response.ok) {
         throw new Error(data?.error ?? "照片保存失败");
       }
-      toast.success(`已添加 ${keys.length} 张照片`);
+      persisted = true;
+
+      if (failed > 0) {
+        toast.warning(`${keys.length} 张成功，${failed} 张失败`);
+      } else {
+        toast.success(`已添加 ${keys.length} 张照片`);
+      }
       await revalidateFootprintViews();
       router.refresh();
     } catch (error) {
+      if (!persisted) await deletePhotoBlobs(keys);
       toast.error(
         error instanceof Error ? error.message : "照片添加失败，请稍后重试",
       );
@@ -364,7 +392,7 @@ export function FootprintDetail({ trip }: { trip: TripDetail }) {
                       type="button"
                       variant="ghost"
                       size="icon"
-                      className="h-8 w-8 text-muted-foreground"
+                      className="h-11 w-11 text-muted-foreground sm:h-8 sm:w-8"
                       aria-label={`为 ${item.placeName} 添加照片`}
                       title="添加照片"
                       disabled={uploadingId !== null}
@@ -380,8 +408,9 @@ export function FootprintDetail({ trip }: { trip: TripDetail }) {
                       type="button"
                       variant="ghost"
                       size="icon"
-                      className="h-8 w-8 text-muted-foreground"
+                      className="h-11 w-11 text-muted-foreground sm:h-8 sm:w-8"
                       aria-label={`编辑 ${item.placeName}`}
+                      disabled={uploadingId !== null}
                       onClick={() => startEditing(item)}
                     >
                       <Pencil className="h-4 w-4" />
@@ -390,8 +419,9 @@ export function FootprintDetail({ trip }: { trip: TripDetail }) {
                       type="button"
                       variant="ghost"
                       size="icon"
-                      className="h-8 w-8 text-muted-foreground hover:text-destructive"
+                      className="h-11 w-11 text-muted-foreground sm:h-8 sm:w-8 hover:text-destructive"
                       aria-label={`删除 ${item.placeName}`}
+                      disabled={uploadingId !== null}
                       onClick={() => setDeleting(item)}
                     >
                       <Trash2 className="h-4 w-4" />

@@ -12,7 +12,11 @@ import type {
   FootprintPlace,
   FootprintRoute,
 } from "@/components/footprints/types";
-import type { TicketView } from "@/components/tickets/types";
+import type {
+  PassportCity,
+  PassportProfile,
+  TicketView,
+} from "@/components/tickets/types";
 
 export type MomentsView = "map" | "tickets" | "gallery";
 
@@ -43,6 +47,8 @@ export function FootprintsMoments({
   progress,
   tickets,
   gallery,
+  passport,
+  passportCities,
 }: {
   initialView: MomentsView;
   city?: string;
@@ -57,6 +63,8 @@ export function FootprintsMoments({
   };
   tickets: TicketView[];
   gallery: GalleryCheckIn[];
+  passport: PassportProfile;
+  passportCities: PassportCity[];
 }) {
   const router = useRouter();
   const [view, setView] = useState<MomentsView>(initialView);
@@ -148,7 +156,12 @@ export function FootprintsMoments({
       >
         {mounted.tickets ? (
           <div className="mx-auto w-full max-w-3xl">
-            <TicketsBrowser tickets={tickets} initialCity={city} />
+            <TicketsBrowser
+              tickets={tickets}
+              initialCity={city}
+              passport={passport}
+              passportCities={passportCities}
+            />
           </div>
         ) : null}
       </div>

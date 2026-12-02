@@ -2,6 +2,7 @@ import { NextResponse } from "next/server";
 import { getServerSession } from "next-auth";
 import { authOptions } from "@/lib/auth";
 import { prisma } from "@/lib/prisma";
+import { syncTripVisitState } from "@/lib/trip-state";
 
 /**
  * 标记行程完成。
@@ -30,9 +31,12 @@ export async function POST(
       return NextResponse.json({ alreadyCompleted: true });
     }
 
-    await prisma.trip.update({
-      where: { id: trip.id },
-      data: { status: "completed", isVisited: true },
+    await prisma.$transaction(async (tx) => {
+      await tx.trip.update({
+        where: { id: trip.id },
+        data: { status: "completed" },
+      });
+      await syncTripVisitState(trip.id, tx);
     });
 
     return NextResponse.json({ alreadyCompleted: false });

@@ -1,6 +1,7 @@
 "use client";
 
 import { useCallback, useRef, useState } from "react";
+import { useSession } from "next-auth/react";
 import exifr from "exifr";
 import {
   compressAndStorePhoto,
@@ -43,6 +44,7 @@ const CONCURRENCY = 3;
  * 上层页面与元数据结构不变。
  */
 export function usePhotoImport(options: { requireGps?: boolean } = {}) {
+  const { data: session } = useSession();
   const requireGps = options.requireGps !== false;
   const [state, setState] = useState<PhotoImportState>(INITIAL_STATE);
   const runningRef = useRef(false);
@@ -57,6 +59,8 @@ export function usePhotoImport(options: { requireGps?: boolean } = {}) {
 
   const importFiles = useCallback(async (input: FileList | File[]) => {
     if (runningRef.current) return;
+    const userId = session?.user?.id;
+    if (!userId) return;
 
     const files = Array.from(input).filter(isImageFile);
     if (files.length === 0) return;
@@ -111,7 +115,7 @@ export function usePhotoImport(options: { requireGps?: boolean } = {}) {
               ? parsedTakenAt
               : new Date(file.lastModified);
 
-          const localDbKey = await compressAndStorePhoto(file);
+          const localDbKey = await compressAndStorePhoto(file, userId);
 
           const previewUrl = URL.createObjectURL(file);
           previewUrlsRef.current.push(previewUrl);
@@ -146,7 +150,7 @@ export function usePhotoImport(options: { requireGps?: boolean } = {}) {
 
     setState((prev) => ({ ...prev, processing: false }));
     runningRef.current = false;
-  }, [requireGps]);
+  }, [requireGps, session?.user?.id]);
 
   return { ...state, importFiles, reset };
 }

@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
+import { useSession } from "next-auth/react";
 import { ImagePlus, Loader2, X } from "lucide-react";
 import { toast } from "sonner";
 import { revalidateFootprintViews } from "@/app/actions";
@@ -74,6 +75,7 @@ export function CheckInDialog({
   enablePhotos = false,
   syncByPlace = false,
 }: CheckInDialogProps) {
+  const { data: session } = useSession();
   const [tripId, setTripId] = useState("");
   const [placeName, setPlaceName] = useState("");
   const [visitDate, setVisitDate] = useState("");
@@ -106,7 +108,7 @@ export function CheckInDialog({
 
   async function handleSubmit(event: React.FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    if (pending) return;
+    if (pending || uploading) return;
 
     if (!tripId || !placeName.trim() || !visitDate) {
       toast.error("请填写行程、地点与打卡日期");
@@ -125,7 +127,14 @@ export function CheckInDialog({
             placeName: placeName.trim(),
             visitDate,
             notes: notes.trim(),
-            ...(enablePhotos ? { photos } : {}),
+            ...(enablePhotos
+              ? {
+                  photos,
+                  ...(editing?.id
+                    ? { basePhotos: editing.photos ?? [] }
+                    : {}),
+                }
+              : {}),
             ...(syncByPlace ? { syncByPlace: true } : {}),
             ...(typeof editing?.lat === "number" &&
             typeof editing?.lng === "number"
@@ -170,12 +179,34 @@ export function CheckInDialog({
       toast.error("请选择图片文件");
       return;
     }
+    const userId = session?.user?.id;
+    if (!userId) {
+      toast.error("登录状态已失效，请重新登录");
+      return;
+    }
 
     setUploading(true);
     try {
-      // 压缩后写入 IndexedDB，数据库只保存 Key
-      const keys = await Promise.all(selected.map(compressAndStorePhoto));
-      setPhotos((prev) => [...prev, ...keys]);
+      // 每张独立处理，单张失败不影响同批已成功的照片
+      const results = await Promise.allSettled(
+        selected.map((file) => compressAndStorePhoto(file, userId)),
+      );
+      const keys = results
+        .filter(
+          (result): result is PromiseFulfilledResult<string> =>
+            result.status === "fulfilled",
+        )
+        .map((result) => result.value);
+      const failed = selected.length - keys.length;
+
+      if (keys.length > 0) {
+        setPhotos((prev) => [...prev, ...keys]);
+      }
+      if (failed > 0) {
+        toast.warning(`${keys.length} 张成功，${failed} 张失败`);
+      } else {
+        toast.success(`${keys.length} 张照片已就绪`);
+      }
     } catch {
       toast.error("图片处理失败，请重试");
     } finally {
@@ -329,10 +360,12 @@ export function CheckInDialog({
                         <button
                           type="button"
                           onClick={() => removePhoto(index)}
-                          className="absolute right-1 top-1 z-10 flex h-5 w-5 items-center justify-center rounded-full bg-black/60 text-white transition-colors hover:bg-black/80"
+                          className="group/remove absolute right-0 top-0 z-10 flex h-11 w-11 items-start justify-end p-1 text-white sm:right-1 sm:top-1 sm:h-5 sm:w-5 sm:p-0"
                           aria-label="移除照片"
                         >
-                          <X className="h-3 w-3" />
+                          <span className="flex h-5 w-5 items-center justify-center rounded-full bg-black/60 transition-colors group-hover/remove:bg-black/80 sm:h-full sm:w-full">
+                            <X className="h-3 w-3" />
+                          </span>
                         </button>
                       </div>
                     ))}
@@ -396,7 +429,10 @@ export function CheckInDialog({
             >
               取消
             </Button>
-            <Button type="submit" disabled={pending || trips.length === 0}>
+            <Button
+              type="submit"
+              disabled={pending || uploading || trips.length === 0}
+            >
               {pending ? <Loader2 className="h-4 w-4 animate-spin" /> : null}
               {editing?.id ? "保存修改" : "添加足迹"}
             </Button>

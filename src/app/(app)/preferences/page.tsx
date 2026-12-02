@@ -2,6 +2,7 @@ import { getServerSession } from "next-auth";
 import { redirect } from "next/navigation";
 import { authOptions } from "@/lib/auth";
 import { prisma } from "@/lib/prisma";
+import { parsePreferences } from "@/lib/preferences";
 import { Card, CardContent } from "@/components/ui/card";
 import { PreferenceForm } from "@/components/preferences/preference-form";
 import { ThemeSetting } from "@/components/preferences/theme-setting";
@@ -14,7 +15,7 @@ export default async function PreferencesPage() {
 
   const user = await prisma.user.findUnique({
     where: { id: session.user.id },
-    select: { theme: true, viewMode: true },
+    select: { theme: true, viewMode: true, preferences: true },
   });
 
   return (
@@ -61,7 +62,9 @@ export default async function PreferencesPage() {
                 选择你喜欢的旅行方式，生成行程时会优先照顾这些偏好
               </p>
             </div>
-            <PreferenceForm />
+            <PreferenceForm
+              initialPreferences={parsePreferences(user?.preferences)}
+            />
           </CardContent>
         </Card>
       </div>

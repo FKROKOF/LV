@@ -23,7 +23,6 @@ import {
 import { cn } from "@/lib/utils";
 import { TripFilters } from "@/components/trip/trip-filters";
 import { EmptyState } from "@/components/trip/empty-state";
-import { NotificationPanel } from "@/components/dashboard/notification-panel";
 import { TripRowActions } from "@/components/dashboard/trip-row-actions";
 import { DashboardBackdrop } from "@/components/dashboard/dashboard-backdrop";
 import { Button } from "@/components/ui/button";
@@ -41,10 +40,11 @@ const STAT_TONES = {
   pink: "bg-pink-50 text-pink-500",
 } as const;
 
-/** 旅行进度为示意值：完成 = 100%，已生成方案 = 60%，生成中 = 20% */
+/** 旅行进度为示意值：完成 = 100%，已选方案 = 60%，待选择 = 40%，生成中 = 20% */
 function tripProgress(status: string) {
   if (status === "completed") return 100;
   if (status === "selected") return 60;
+  if (status === "pending_selection") return 40;
   return 20;
 }
 
@@ -67,7 +67,7 @@ export default async function DashboardPage({
       }
     : {};
 
-  const [trips, grouped, sumDays, notifications] = await Promise.all([
+  const [trips, grouped, sumDays] = await Promise.all([
     prisma.trip.findMany({
       where: {
         userId: session.user.id,
@@ -84,7 +84,6 @@ export default async function DashboardPage({
         startDate: true,
         endDate: true,
         createdAt: true,
-        _count: { select: { itineraries: true } },
       },
     }),
     prisma.trip.groupBy({
@@ -96,25 +95,12 @@ export default async function DashboardPage({
       where: { userId: session.user.id },
       _sum: { days: true },
     }),
-    prisma.notification.findMany({
-      where: { userId: session.user.id },
-      orderBy: { createdAt: "desc" },
-      take: 6,
-      select: {
-        id: true,
-        type: true,
-        title: true,
-        content: true,
-        tripId: true,
-        readAt: true,
-        createdAt: true,
-      },
-    }),
   ]);
 
   const counts: Record<"all" | TripStatus, number> = {
     all: 0,
     generating: 0,
+    pending_selection: 0,
     selected: 0,
     completed: 0,
   };
@@ -140,8 +126,8 @@ export default async function DashboardPage({
       tone: STAT_TONES.emerald,
     },
     {
-      label: "待生成 / 生成中",
-      value: counts.generating,
+      label: "生成中 / 待选择",
+      value: counts.generating + counts.pending_selection,
       suffix: "个",
       icon: Sparkles,
       tone: STAT_TONES.orange,
@@ -213,7 +199,7 @@ export default async function DashboardPage({
           </p>
         </section>
 
-        <div className="mt-7 grid items-start gap-6 xl:grid-cols-[minmax(0,1fr)_300px]">
+        <div className="mt-7">
           <div className="min-w-0 space-y-7">
             {/* 2x2 数据概览 */}
             <div className="grid grid-cols-2 gap-4">
@@ -311,10 +297,7 @@ export default async function DashboardPage({
               ) : (
                 <div className="space-y-3">
                   {trips.map((trip) => {
-                    const displayStatus = getTripDisplayStatus(
-                      trip.status,
-                      trip._count.itineraries,
-                    );
+                    const displayStatus = getTripDisplayStatus(trip.status);
                     const progress = tripProgress(trip.status);
                     return (
                       <article
@@ -398,9 +381,6 @@ export default async function DashboardPage({
               )}
             </section>
           </div>
-
-          {/* 最近通知 */}
-          <NotificationPanel items={notifications} />
         </div>
       </div>
     </div>

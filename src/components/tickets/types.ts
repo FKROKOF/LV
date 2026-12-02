@@ -22,3 +22,24 @@ export type TicketView = {
   templateStyle: TicketTemplate;
   themeColor: TicketColorKey;
 };
+
+/** 护照本证件栏：取自账号与行程创建时填写的信息 */
+export type PassportProfile = {
+  name: string;
+  passportNo: string;
+  /** YYYY/MM/DD */
+  issueDate: string;
+  validUntil: string;
+  hometown: string;
+  totalTrips: number;
+  avatarStyle: string;
+};
+
+/** 护照印章数据：城市 + 首次抵达日期 + 可下钻目标 */
+export type PassportCity = {
+  city: string;
+  /** YYYY-MM-DD */
+  date: string;
+  ticketId?: string;
+  tripId?: string;
+};

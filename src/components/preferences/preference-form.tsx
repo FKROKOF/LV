@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useState } from "react";
 import { Check, Loader2 } from "lucide-react";
 import { toast } from "sonner";
 import {
@@ -57,23 +57,13 @@ const TONES: Record<string, Tone> = {
   },
 };
 
-export function PreferenceForm() {
-  const [selected, setSelected] = useState<string[]>([]);
-  const [hydrated, setHydrated] = useState(false);
+export function PreferenceForm({
+  initialPreferences,
+}: {
+  initialPreferences: string[];
+}) {
+  const [selected, setSelected] = useState<string[]>(initialPreferences);
   const [saving, setSaving] = useState(false);
-
-  useEffect(() => {
-    try {
-      const raw = window.localStorage.getItem(PREFERENCE_STORAGE_KEY);
-      const parsed: unknown = raw ? JSON.parse(raw) : [];
-      if (Array.isArray(parsed)) {
-        setSelected(parsed.filter(isPreferenceId));
-      }
-    } catch {
-      // 本地数据损坏时按空选择处理
-    }
-    setHydrated(true);
-  }, []);
 
   function toggle(id: string) {
     setSelected((prev) =>
@@ -81,13 +71,39 @@ export function PreferenceForm() {
     );
   }
 
-  function save() {
+  async function save() {
     setSaving(true);
     try {
-      window.localStorage.setItem(PREFERENCE_STORAGE_KEY, JSON.stringify(selected));
-      toast.success("旅行偏好已保存到本设备");
+      const response = await fetch("/api/user/settings", {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ preferences: selected }),
+      });
+      const data = (await response.json().catch(() => null)) as {
+        preferences?: unknown;
+        error?: string;
+      } | null;
+
+      if (!response.ok) {
+        toast.error(data?.error ?? "旅行偏好保存失败，请稍后重试");
+        return;
+      }
+
+      const savedPreferences = Array.isArray(data?.preferences)
+        ? Array.from(new Set(data.preferences.filter(isPreferenceId)))
+        : selected;
+      setSelected(savedPreferences);
+      try {
+        window.localStorage.setItem(
+          PREFERENCE_STORAGE_KEY,
+          JSON.stringify(savedPreferences),
+        );
+      } catch {
+        // 账号已保存成功，本地缓存不可用时静默降级
+      }
+      toast.success("旅行偏好已同步到账号");
     } catch {
-      toast.error("保存失败，请检查浏览器存储权限");
+      toast.error("保存失败，请检查网络后重试");
     } finally {
       setSaving(false);
     }
@@ -142,9 +158,9 @@ export function PreferenceForm() {
 
       <div className="flex flex-wrap items-center justify-between gap-3 border-t border-border/60 pt-4">
         <p className="text-xs text-muted-foreground">
-          已选择 {selected.length} 项，偏好仅保存在当前浏览器
+          已选择 {selected.length} 项，偏好将同步到账号并缓存到本设备
         </p>
-        <Button type="button" onClick={save} disabled={!hydrated || saving} className="btn-coral">
+        <Button type="button" onClick={save} disabled={saving} className="btn-coral">
           {saving ? <Loader2 className="h-4 w-4 animate-spin" /> : null}
           保存偏好
         </Button>

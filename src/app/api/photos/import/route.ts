@@ -3,6 +3,7 @@ import { getServerSession } from "next-auth";
 import { authOptions } from "@/lib/auth";
 import { prisma } from "@/lib/prisma";
 import { reverseGeocode } from "@/lib/amap/server";
+import { syncTripVisitState } from "@/lib/trip-state";
 
 const MAX_PHOTOS = 200;
 const MAX_REVERSE_LOOKUPS = 12;
@@ -14,9 +15,10 @@ type PhotoInput = {
   takenAt: string;
 };
 
-function parsePhotos(value: unknown): PhotoInput[] | null {
+function parsePhotos(value: unknown, userId: string): PhotoInput[] | null {
   if (!Array.isArray(value)) return null;
 
+  const keyPrefix = `photo_${userId}_`;
   const photos: PhotoInput[] = [];
   for (const item of value) {
     if (!item || typeof item !== "object") return null;
@@ -28,7 +30,9 @@ function parsePhotos(value: unknown): PhotoInput[] | null {
     const takenAt =
       typeof raw.takenAt === "string" ? new Date(raw.takenAt) : null;
 
-    if (!localDbKey || localDbKey.length > 200) return null;
+    if (!localDbKey.startsWith(keyPrefix) || localDbKey.length > 200) {
+      return null;
+    }
     if (
       !Number.isFinite(lat) ||
       !Number.isFinite(lng) ||
@@ -76,7 +80,7 @@ export async function POST(request: Request) {
   const matchedGroups: { tripId: string; photos: PhotoInput[] }[] = [];
   for (const group of body.matched ?? []) {
     const tripId = typeof group?.tripId === "string" ? group.tripId : "";
-    const photos = parsePhotos(group?.photos);
+    const photos = parsePhotos(group?.photos, session.user.id);
     if (!tripId || !photos?.length) {
       return NextResponse.json({ error: "照片数据不完整" }, { status: 400 });
     }
@@ -91,7 +95,7 @@ export async function POST(request: Request) {
   for (const group of body.newTrips ?? []) {
     const startDate = parseDateOnly(group?.startDate);
     const endDate = parseDateOnly(group?.endDate ?? group?.startDate);
-    const photos = parsePhotos(group?.photos);
+    const photos = parsePhotos(group?.photos, session.user.id);
     if (!startDate || !endDate || !photos?.length) {
       return NextResponse.json({ error: "新建行程数据不完整" }, { status: 400 });
     }
@@ -270,12 +274,12 @@ export async function POST(request: Request) {
           budget: "comfort",
           preferences: "[]",
           status: "selected",
-          isVisited: true,
           startDate: plan.startDate,
           endDate: plan.endDate,
         },
         select: { id: true },
       });
+      await syncTripVisitState(trip.id, tx);
 
       const created = await tx.photoMeta.createMany({
         data: pending.map((record) => ({ ...record, tripId: trip.id })),

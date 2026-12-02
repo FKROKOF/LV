@@ -5,7 +5,6 @@
 import { useEffect, useRef, useState } from "react";
 import { AlertTriangle, Loader2, MapPin, RefreshCw } from "lucide-react";
 import { Button } from "@/components/ui/button";
-import { getAmapJsKey, loadAmap } from "@/lib/amap/loader";
 
 export type MapPlace = {
   id: string;
@@ -74,22 +73,16 @@ export function AmapMap({
   const infoRef = useRef<any>(null);
   const markersRef = useRef<Map<string, any>>(new Map());
   const polylineRef = useRef<any>(null);
-  const [status, setStatus] = useState<MapStatus>(
-    getAmapJsKey() ? "loading" : "unconfigured",
-  );
+  const [status, setStatus] = useState<MapStatus>("loading");
   const [retryToken, setRetryToken] = useState(0);
 
   useEffect(() => {
-    if (!getAmapJsKey()) {
-      setStatus("unconfigured");
-      return;
-    }
-
     let cancelled = false;
     const markers = markersRef.current;
     setStatus("loading");
 
-    loadAmap()
+    import("@/lib/amap/loader")
+      .then(({ loadAmap }) => loadAmap())
       .then((AMap) => {
         if (cancelled || !containerRef.current || mapRef.current) return;
         const map = new AMap.Map(containerRef.current, {
@@ -101,8 +94,13 @@ export function AmapMap({
         infoRef.current = new AMap.InfoWindow({ offset: new AMap.Pixel(0, -30) });
         setStatus("ready");
       })
-      .catch(() => {
-        if (!cancelled) setStatus("error");
+      .catch((error: unknown) => {
+        if (cancelled) return;
+        setStatus(
+          error instanceof Error && error.message === "AMAP_JS_KEY_MISSING"
+            ? "unconfigured"
+            : "error",
+        );
       });
 
     return () => {
@@ -206,13 +204,13 @@ export function AmapMap({
           <div>
             <p className="text-sm font-medium">
               {status === "unconfigured"
-                ? "地图未配置，已降级为文字地址"
+                ? "地图服务暂未开启，已降级为文字地址"
                 : "地图加载失败，已降级为文字地址"}
             </p>
             <p className="mt-1 text-xs leading-relaxed text-muted-foreground">
               {status === "unconfigured"
-                ? "请在 .env 配置 NEXT_PUBLIC_AMAP_JS_KEY（Web 端 JS API Key）与 AMAP_WEB_SERVICE_KEY 后重启 dev server。"
-                : "请检查网络或高德 Key / 安全密钥是否正确。"}
+                ? "地图由平台统一提供，开启后会自动恢复；期间仍可查看文字地址与路线。"
+                : "请检查网络是否可访问 webapi.amap.com，稍后重试。"}
             </p>
             {status === "error" ? (
               <Button

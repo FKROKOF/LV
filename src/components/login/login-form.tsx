@@ -2,6 +2,7 @@
 
 import { useState } from "react";
 import { signIn } from "next-auth/react";
+import Link from "next/link";
 import { useRouter } from "next/navigation";
 import Image from "next/image";
 import { Loader2 } from "lucide-react";
@@ -13,6 +14,7 @@ import { Label } from "@/components/ui/label";
 
 const DEMO_ACCOUNT = "13800138000";
 const DEMO_PASSWORD = "123456";
+const SHOW_DEMO_ACCOUNT = process.env.NODE_ENV === "development";
 
 export function LoginForm({ callbackUrl }: { callbackUrl: string }) {
   const router = useRouter();
@@ -36,6 +38,12 @@ export function LoginForm({ callbackUrl }: { callbackUrl: string }) {
       password,
       redirect: false,
     });
+
+    if (result?.status === 429) {
+      setLoading(false);
+      setError("登录尝试过于频繁，请稍后再试");
+      return;
+    }
 
     if (!result || result.error) {
       setLoading(false);
@@ -81,7 +89,7 @@ export function LoginForm({ callbackUrl }: { callbackUrl: string }) {
               id="account"
               name="account"
               autoComplete="username"
-              placeholder="13800138000 或 you@example.com"
+              placeholder="手机号或 you@example.com"
               value={account}
               onChange={(event) => setAccount(event.target.value)}
               disabled={loading}
@@ -120,20 +128,32 @@ export function LoginForm({ callbackUrl }: { callbackUrl: string }) {
           </Button>
         </form>
 
-        <div className="mt-6 rounded-lg border border-dashed bg-muted/40 p-3 text-sm">
-          <p className="font-medium">演示账号</p>
-          <p className="mt-1 text-muted-foreground">
-            手机号 {DEMO_ACCOUNT} / 邮箱 demo@trip.com，密码 {DEMO_PASSWORD}
-          </p>
-          <Button
-            type="button"
-            variant="link"
-            className="mt-1 h-auto p-0 text-primary"
-            onClick={fillDemoAccount}
+        <p className="mt-4 text-center text-sm text-muted-foreground">
+          还没有账号？
+          <Link
+            href="/register"
+            className="ml-1 font-medium text-primary hover:underline"
           >
-            一键填入
-          </Button>
-        </div>
+            创建账号
+          </Link>
+        </p>
+
+        {SHOW_DEMO_ACCOUNT ? (
+          <div className="mt-6 rounded-lg border border-dashed bg-muted/40 p-3 text-sm">
+            <p className="font-medium">演示账号</p>
+            <p className="mt-1 text-muted-foreground">
+              手机号 {DEMO_ACCOUNT} / 邮箱 demo@trip.com，密码 {DEMO_PASSWORD}
+            </p>
+            <Button
+              type="button"
+              variant="link"
+              className="mt-1 h-auto p-0 text-primary"
+              onClick={fillDemoAccount}
+            >
+              一键填入
+            </Button>
+          </div>
+        ) : null}
       </CardContent>
     </Card>
   );

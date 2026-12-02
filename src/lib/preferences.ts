@@ -32,3 +32,15 @@ export function isPreferenceId(value: unknown): value is string {
     PREFERENCE_OPTIONS.some((option) => option.id === value)
   );
 }
+
+export function parsePreferences(raw: string | null | undefined): string[] {
+  if (!raw) return [];
+
+  try {
+    const parsed: unknown = JSON.parse(raw);
+    if (!Array.isArray(parsed)) return [];
+    return Array.from(new Set(parsed.filter(isPreferenceId)));
+  } catch {
+    return [];
+  }
+}

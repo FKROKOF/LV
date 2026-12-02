@@ -5,7 +5,7 @@ import { prisma } from "@/lib/prisma";
 import { parseGenerateInput } from "@/lib/ai/input";
 import { generateItineraries } from "@/lib/ai/generate";
 import { AiError } from "@/lib/ai/errors";
-import { createNotification } from "@/lib/notifications";
+import { syncTripVisitState } from "@/lib/trip-state";
 
 export const maxDuration = 300;
 
@@ -22,16 +22,13 @@ export async function POST(request: Request) {
   }
 
   const input = parsed.value;
+  const tripTitle =
+    input.destinations.length > 1
+      ? `${input.destinations.join(" · ")} ${input.days} 日行程`
+      : `${input.destination} ${input.days} 日行程`;
+  let tripId: string | null = null;
 
   try {
-    const { variants, source, notice, retried } =
-      await generateItineraries(input);
-
-    const tripTitle =
-      input.destinations.length > 1
-        ? `${input.destinations.join(" · ")} ${input.days} 日行程`
-        : `${input.destination} ${input.days} 日行程`;
-
     const trip = await prisma.trip.create({
       data: {
         userId: session.user.id,
@@ -63,39 +60,43 @@ export async function POST(request: Request) {
         preferences: JSON.stringify(input.preferences),
         customRequirements: input.customRequirements ?? null,
         status: "generating",
-        itineraries: {
-          create: variants.map((variant) => ({
-            variantLabel: variant.variantLabel,
-            summary: variant.summary,
-            days: JSON.stringify(variant.days),
-            places: {
-              create: variant.days.flatMap((day) =>
-                day.timeBlocks
-                  .map((block, index) => ({ block, index }))
-                  .filter(({ block }) => block.placeName.trim().length > 0)
-                  .map(({ block, index }) => ({
-                    dayIndex: day.dayIndex,
-                    sortOrder: index,
-                    name: block.placeName,
-                    category: block.placeCategory,
-                    notes: block.notes,
-                  })),
-              ),
-            },
-          })),
-        },
       },
       select: { id: true },
     });
+    tripId = trip.id;
 
-    await createNotification({
-      userId: session.user.id,
-      type: "trip_generated",
-      title: `${tripTitle}方案已生成`,
-      content: `已生成 3 个差异化方案${
-        source === "mock" ? "（Mock 数据）" : ""
-      }，去挑一个最适合你的版本吧。`,
-      tripId: trip.id,
+    const { variants, source, notice, retried } =
+      await generateItineraries(input);
+
+    await prisma.$transaction(async (tx) => {
+      await tx.trip.update({
+        where: { id: trip.id },
+        data: {
+          status: "pending_selection",
+          itineraries: {
+            create: variants.map((variant) => ({
+              variantLabel: variant.variantLabel,
+              summary: variant.summary,
+              days: JSON.stringify(variant.days),
+              places: {
+                create: variant.days.flatMap((day) =>
+                  day.timeBlocks
+                    .map((block, index) => ({ block, index }))
+                    .filter(({ block }) => block.placeName.trim().length > 0)
+                    .map(({ block, index }) => ({
+                      dayIndex: day.dayIndex,
+                      sortOrder: index,
+                      name: block.placeName,
+                      category: block.placeCategory,
+                      notes: block.notes,
+                    })),
+                ),
+              },
+            })),
+          },
+        },
+      });
+      await syncTripVisitState(trip.id, tx);
     });
 
     return NextResponse.json({
@@ -120,6 +121,20 @@ export async function POST(request: Request) {
       })),
     });
   } catch (error) {
+    if (tripId) {
+      try {
+        await prisma.trip.deleteMany({
+          where: {
+            id: tripId,
+            userId: session.user.id,
+            status: "generating",
+          },
+        });
+      } catch (cleanupError) {
+        console.error("[trips/generate cleanup]", cleanupError);
+      }
+    }
+
     if (error instanceof AiError) {
       return NextResponse.json({ error: error.message }, { status: 502 });
     }

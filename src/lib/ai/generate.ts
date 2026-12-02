@@ -84,23 +84,51 @@ async function callChatCompletions(
   });
 }
 
+function isResponseFormatUnsupported(status: number, detail: string) {
+  if (status !== 400 && status !== 422) return false;
+
+  const normalized = detail.toLowerCase();
+  const mentionsFormat =
+    normalized.includes("response_format") ||
+    normalized.includes("json_schema") ||
+    normalized.includes("json_object") ||
+    normalized.includes("json mode") ||
+    normalized.includes("json 模式");
+  const indicatesUnsupported =
+    /not support|unsupported|unrecogni[sz]ed|unknown (?:field|parameter|argument)/.test(
+      normalized,
+    ) || /不支持|未知参数|无法识别/.test(detail);
+
+  return mentionsFormat && indicatesUnsupported;
+}
+
+function completionHttpError(status: number, detail: string) {
+  const guidance =
+    status === 400 || status === 422
+      ? "，请检查 OPENAI_MODEL 模型名称及请求参数"
+      : "";
+  return new AiError(
+    `AI 服务调用失败（HTTP ${status}）${guidance}${detail ? `：${detail}` : ""}`,
+    "upstream",
+  );
+}
+
 async function readCompletion(config: LlmConfig, input: GenerateInput) {
   let response = await callChatCompletions(config, input, "json_schema");
 
-  // 兼容不支持 json_schema / json_object 的服务（如硅基流动的 DeepSeek-V3）
-  if (response.status === 400 || response.status === 422) {
-    response = await callChatCompletions(config, input, "json_object");
-  }
-  if (response.status === 400 || response.status === 422) {
-    response = await callChatCompletions(config, input, "none");
+  // 仅在服务明确表示不支持 response_format 时降级；模型名等真实 400 立即失败
+  for (const fallbackFormat of ["json_object", "none"] as const) {
+    if (response.ok) break;
+    const detail = (await response.text()).slice(0, 300);
+    if (!isResponseFormatUnsupported(response.status, detail)) {
+      throw completionHttpError(response.status, detail);
+    }
+    response = await callChatCompletions(config, input, fallbackFormat);
   }
 
   if (!response.ok) {
     const detail = (await response.text()).slice(0, 300);
-    throw new AiError(
-      `AI 服务调用失败（HTTP ${response.status}）${detail ? `：${detail}` : ""}`,
-      "upstream",
-    );
+    throw completionHttpError(response.status, detail);
   }
 
   const data = (await response.json().catch(() => null)) as {

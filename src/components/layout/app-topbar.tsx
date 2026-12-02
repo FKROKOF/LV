@@ -8,7 +8,6 @@ import { signOut } from "next-auth/react";
 import { ChevronDown, ChevronRight, LogOut, Search, User } from "lucide-react";
 import { getAvatarStyle } from "@/lib/avatars";
 import { cn } from "@/lib/utils";
-import { NotificationBell } from "@/components/layout/notification-bell";
 import { Avatar, AvatarFallback } from "@/components/ui/avatar";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -49,7 +48,7 @@ function buildCrumbs(pathname: string): Crumb[] {
     return [HOME, FOOTPRINTS, { label: "打卡详情" }];
   }
   if (pathname === "/footprints") return [HOME, { label: "拾光" }];
-  if (pathname === "/notifications") return [HOME, { label: "通知中心" }];
+  if (pathname === "/companions") return [HOME, { label: "同行旅伴" }];
   if (pathname === "/profile") return [HOME, { label: "我的" }];
   if (pathname === "/preferences") {
     return [HOME, { label: "我的", href: "/profile" }, { label: "个性化装扮" }];
@@ -144,14 +143,12 @@ export function AppTopbar({
             />
           </form>
 
-          <NotificationBell />
-
           <DropdownMenu>
             <DropdownMenuTrigger asChild>
               <Button
                 type="button"
                 variant="ghost"
-                className="h-9 gap-1.5 rounded-full px-1.5 sm:px-2"
+                className="h-11 gap-1.5 rounded-full px-1.5 sm:h-9 sm:px-2"
                 aria-label="账号菜单"
               >
                 <Avatar className="h-8 w-8 border">

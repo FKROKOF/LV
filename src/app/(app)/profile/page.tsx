@@ -7,15 +7,6 @@ import { PageBackdrop } from "@/components/layout/page-backdrop";
 import { ProfileView } from "@/components/profile/profile-view";
 import pkg from "../../../../package.json";
 
-function parsePhotoCount(raw: string): number {
-  try {
-    const parsed = JSON.parse(raw);
-    return Array.isArray(parsed) ? parsed.length : 0;
-  } catch {
-    return 0;
-  }
-}
-
 export default async function ProfilePage() {
   const session = await getServerSession(authOptions);
   if (!session?.user?.id) redirect("/login");
@@ -32,14 +23,15 @@ export default async function ProfilePage() {
   });
   if (!user) redirect("/login");
 
-  const [checkIns, completedTrips] = await Promise.all([
+  const [checkIns, completedTrips, photos] = await Promise.all([
     prisma.checkIn.findMany({
       where: { userId: session.user.id },
-      select: { city: true, photos: true },
+      select: { city: true },
     }),
     prisma.trip.count({
       where: { userId: session.user.id, status: "completed" },
     }),
+    prisma.photoMeta.count({ where: { trip: { userId: session.user.id } } }),
   ]);
 
   const cities = new Set(
@@ -47,11 +39,6 @@ export default async function ProfilePage() {
       .map((item) => item.city?.trim())
       .filter((city): city is string => Boolean(city)),
   ).size;
-  const photos = checkIns.reduce(
-    (total, item) => total + parsePhotoCount(item.photos),
-    0,
-  );
-
   return (
     <div className="relative isolate mx-auto max-w-3xl px-4 py-8 sm:px-6">
       <PageBackdrop variant="mist" />

@@ -74,7 +74,7 @@ function ResetButton({
       aria-label="恢复默认"
       title="恢复默认真实数据"
       className={cn(
-        "flex h-8 w-8 shrink-0 items-center justify-center rounded-full text-muted-foreground transition-colors",
+        "flex h-11 w-11 shrink-0 items-center justify-center rounded-full text-muted-foreground transition-colors sm:h-8 sm:w-8",
         disabled
           ? "cursor-default opacity-30"
           : "hover:bg-accent hover:text-foreground active:scale-95",
@@ -133,6 +133,8 @@ export function TicketEditor({
   const [unit, setUnit] = useState<"km" | "mi">("km");
   const [startDate, setStartDate] = useState(ticket.firstVisitDate);
   const [endDate, setEndDate] = useState(ticket.lastVisitDate);
+  const [startDateDirty, setStartDateDirty] = useState(false);
+  const [endDateDirty, setEndDateDirty] = useState(false);
   const [template, setTemplate] = useState<TicketTemplate>(ticket.templateStyle);
   const [themeColor, setThemeColor] = useState<TicketColorKey>(ticket.themeColor);
   const [saving, setSaving] = useState(false);
@@ -148,22 +150,24 @@ export function TicketEditor({
 
   const coverOptions = Array.from(new Set([...photoKeys, ...extraKeys]));
 
-  const parsedDistance = Number(distanceInput);
-  const distanceKm = Number.isFinite(parsedDistance)
-    ? unit === "km"
-      ? parsedDistance
-      : parsedDistance / 0.621371
-    : real.distanceKm;
+  const parsedDistance =
+    distanceInput.trim() === "" ? null : Number(distanceInput);
+  const distanceKm =
+    parsedDistance !== null && Number.isFinite(parsedDistance)
+      ? unit === "km"
+        ? parsedDistance
+        : parsedDistance / 0.621371
+      : real.distanceKm;
 
-  const parsedPhotos = Number(photoCount);
+  const parsedPhotos = photoCount.trim() === "" ? null : Number(photoCount);
   const displayPhotos =
-    Number.isFinite(parsedPhotos) && parsedPhotos >= 0
+    parsedPhotos !== null && Number.isFinite(parsedPhotos) && parsedPhotos >= 0
       ? Math.round(parsedPhotos)
       : real.photoCount;
 
   const photoDirty = displayPhotos !== real.photoCount;
   const distanceDirty = Math.abs(distanceKm - real.distanceKm) > 0.05;
-  const dateDirty =
+  const hasDateOverrides =
     startDate !== real.startDate || endDate !== real.endDate;
 
   const previewTicket: TicketView = {
@@ -179,8 +183,8 @@ export function TicketEditor({
 
   function switchUnit(next: "km" | "mi") {
     if (next === unit) return;
-    const value = Number(distanceInput);
-    if (Number.isFinite(value)) {
+    const value = distanceInput.trim() === "" ? null : Number(distanceInput);
+    if (value !== null && Number.isFinite(value)) {
       setDistanceInput(
         (next === "mi" ? value * 0.621371 : value / 0.621371).toFixed(1),
       );
@@ -201,8 +205,15 @@ export function TicketEditor({
           coverPhotoUrl: coverKey || null,
           customPhotoCount: photoDirty ? displayPhotos : null,
           customDistance: distanceDirty ? distanceKm : null,
-          customStartDate: dateDirty ? startDate : null,
-          customEndDate: dateDirty ? endDate : null,
+          ...(startDateDirty
+            ? {
+                customStartDate:
+                  startDate === real.startDate ? null : startDate,
+              }
+            : {}),
+          ...(endDateDirty
+            ? { customEndDate: endDate === real.endDate ? null : endDate }
+            : {}),
           templateStyle: template,
           themeColor,
         }),
@@ -232,14 +243,14 @@ export function TicketEditor({
           <Link
             href="/footprints?view=tickets"
             aria-label="返回票根集"
-            className="flex h-9 w-9 items-center justify-center rounded-full text-muted-foreground transition-colors hover:bg-accent hover:text-foreground"
+            className="flex h-11 w-11 items-center justify-center rounded-full text-muted-foreground transition-colors hover:bg-accent hover:text-foreground sm:h-9 sm:w-9"
           >
             <ChevronLeft className="h-5 w-5" />
           </Link>
           <h1 className="flex-1 text-center text-base font-semibold tracking-tight">
             编辑票根
           </h1>
-          <span className="h-9 w-9" aria-hidden />
+          <span className="h-11 w-11 sm:h-9 sm:w-9" aria-hidden />
         </div>
       </header>
 
@@ -277,7 +288,7 @@ export function TicketEditor({
                   <Button
                     type="button"
                     size="sm"
-                    className="h-8 bg-white/90 text-foreground shadow-none hover:bg-white"
+                    className="h-11 bg-white/90 text-foreground shadow-none hover:bg-white sm:h-8"
                     disabled={processing}
                     onClick={() => importInputRef.current?.click()}
                   >
@@ -291,7 +302,7 @@ export function TicketEditor({
                   <Button
                     type="button"
                     size="sm"
-                    className="h-8 bg-white/90 text-foreground shadow-none hover:bg-white"
+                    className="h-11 bg-white/90 text-foreground shadow-none hover:bg-white sm:h-8"
                     onClick={() =>
                       toast("当前以居中裁切适配，后续可接入高级裁切库")
                     }
@@ -464,8 +475,10 @@ export function TicketEditor({
                     onClick={() => {
                       setStartDate(real.startDate);
                       setEndDate(real.endDate);
+                      setStartDateDirty(true);
+                      setEndDateDirty(true);
                     }}
-                    disabled={!dateDirty}
+                    disabled={!hasDateOverrides}
                   />
                 </div>
                 <div className="mt-2.5 grid grid-cols-2 gap-2">
@@ -475,7 +488,10 @@ export function TicketEditor({
                       type="date"
                       value={startDate}
                       max={endDate || undefined}
-                      onChange={(event) => setStartDate(event.target.value)}
+                      onChange={(event) => {
+                        setStartDate(event.target.value);
+                        setStartDateDirty(true);
+                      }}
                       aria-label="出发日期"
                       className="h-10 pl-9 text-[13px]"
                     />
@@ -486,7 +502,10 @@ export function TicketEditor({
                       type="date"
                       value={endDate}
                       min={startDate || undefined}
-                      onChange={(event) => setEndDate(event.target.value)}
+                      onChange={(event) => {
+                        setEndDate(event.target.value);
+                        setEndDateDirty(true);
+                      }}
                       aria-label="结束日期"
                       className="h-10 pl-9 text-[13px]"
                     />

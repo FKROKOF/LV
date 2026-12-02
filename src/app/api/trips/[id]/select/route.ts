@@ -2,7 +2,7 @@ import { NextResponse } from "next/server";
 import { getServerSession } from "next-auth";
 import { authOptions } from "@/lib/auth";
 import { prisma } from "@/lib/prisma";
-import { createNotification } from "@/lib/notifications";
+import { syncTripVisitState } from "@/lib/trip-state";
 
 export async function POST(
   request: Request,
@@ -37,27 +37,20 @@ export async function POST(
     return NextResponse.json({ error: "方案不属于该行程" }, { status: 400 });
   }
 
-  await prisma.$transaction([
-    prisma.itinerary.updateMany({
+  await prisma.$transaction(async (tx) => {
+    await tx.itinerary.updateMany({
       where: { tripId: trip.id },
       data: { isSelected: false },
-    }),
-    prisma.itinerary.update({
+    });
+    await tx.itinerary.update({
       where: { id: itineraryId },
       data: { isSelected: true },
-    }),
-    prisma.trip.update({
+    });
+    await tx.trip.update({
       where: { id: trip.id },
       data: { status: "selected" },
-    }),
-  ]);
-
-  await createNotification({
-    userId: session.user.id,
-    type: "variant_selected",
-    title: `已选择「${trip.title}」方案 ${target.variantLabel}`,
-    content: "行程状态已更新，随时可以查看逐日安排、地点定位与当日路线。",
-    tripId: trip.id,
+    });
+    await syncTripVisitState(trip.id, tx);
   });
 
   return NextResponse.json({

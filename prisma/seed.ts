@@ -17,13 +17,13 @@ async function main() {
       phone: DEMO_PHONE,
       email: DEMO_EMAIL,
       passwordHash,
+      friendCode: "ZY-DEMO01",
       avatarStyle: "ocean",
     },
   });
 
   await prisma.trip.deleteMany({ where: { userId: user.id } });
   await prisma.checkIn.deleteMany({ where: { userId: user.id } });
-  await prisma.notification.deleteMany({ where: { userId: user.id } });
 
   const daysAgo = (days: number) =>
     new Date(Date.now() - days * 24 * 60 * 60 * 1000);
@@ -186,7 +186,6 @@ async function main() {
       children: 0,
       preferences: JSON.stringify(["自然风光", "历史文化", "美食"]),
       status: "selected",
-      isVisited: true,
       distance: 186.5,
       transportMode: "train",
       itineraries: {
@@ -237,35 +236,6 @@ async function main() {
       transportMode: "plane",
       createdAt: new Date(Date.now() - 3 * 24 * 60 * 60 * 1000),
     },
-  });
-
-  await prisma.notification.createMany({
-    data: [
-      {
-        userId: user.id,
-        type: "trip_generated",
-        title: "杭州 3 日行程方案已生成",
-        content: "已生成 3 个差异化方案，去挑一个最适合你的版本吧。",
-        tripId: hangzhouTrip.id,
-        createdAt: new Date(Date.now() - 42 * 60 * 1000),
-      },
-      {
-        userId: user.id,
-        type: "variant_selected",
-        title: "已选择「杭州 3 日西湖慢行」方案 A",
-        content: "行程状态已更新，随时可以查看逐日安排、地点定位与当日路线。",
-        tripId: hangzhouTrip.id,
-        readAt: new Date(Date.now() - 3 * 60 * 60 * 1000),
-        createdAt: new Date(Date.now() - 5 * 60 * 60 * 1000),
-      },
-      {
-        userId: user.id,
-        type: "system",
-        title: "欢迎使用 Bovue",
-        content: "输入目的地、天数与偏好，Bovue 会为你生成 3 个可对比的行程方案。",
-        createdAt: new Date(Date.now() - 26 * 60 * 60 * 1000),
-      },
-    ],
   });
 
   await prisma.checkIn.createMany({

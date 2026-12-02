@@ -4,16 +4,12 @@ import { revalidatePath } from "next/cache";
 import { authOptions } from "@/lib/auth";
 import { prisma } from "@/lib/prisma";
 import { geocodePlace } from "@/lib/amap/server";
+import {
+  MAX_TIME_BLOCKS_PER_DAY,
+  PLACE_CATEGORIES,
+} from "@/config/trip-rules";
 import { insertTimeBlock, parseItineraryDays } from "@/lib/itinerary";
 import type { DayPlan, PlaceCategory, TimeBlock } from "@/lib/ai/schema";
-
-const CATEGORIES: PlaceCategory[] = [
-  "attraction",
-  "food",
-  "transport",
-  "hotel",
-];
-const MAX_BLOCKS_PER_DAY = 8;
 const TIME_PATTERN = /^([01]\d|2[0-3]):[0-5]\d$/;
 
 /** 手动补充地点：同时写 Itinerary.days 的 JSON 与 Place 行，保持下标一致 */
@@ -45,7 +41,7 @@ export async function POST(
   if (!name) {
     return NextResponse.json({ error: "请填写地点名称" }, { status: 400 });
   }
-  if (!CATEGORIES.includes(rawCategory as PlaceCategory)) {
+  if (!PLACE_CATEGORIES.includes(rawCategory as PlaceCategory)) {
     return NextResponse.json({ error: "地点类别不正确" }, { status: 400 });
   }
   if (!unsetTime && !rawTime) {
@@ -101,10 +97,10 @@ export async function POST(
     }
   }
 
-  if (blocks.length - removeSet.size + 1 > MAX_BLOCKS_PER_DAY) {
+  if (blocks.length - removeSet.size + 1 > MAX_TIME_BLOCKS_PER_DAY) {
     return NextResponse.json(
       {
-        error: `当天安排已达上限（${MAX_BLOCKS_PER_DAY} 个），请选择要移除的地点`,
+        error: `当天安排已达上限（${MAX_TIME_BLOCKS_PER_DAY} 个），请选择要移除的地点`,
         code: "DAY_CAPACITY",
       },
       { status: 400 },
@@ -158,6 +154,17 @@ export async function POST(
   );
   const entries = [...kept];
   entries.splice(newSortOrder, 0, { block: newBlock, oldIndex: -1 });
+
+  // 仅原地点的下一地点发生变化时，其出站路段缓存才需要失效
+  const invalidatedPlaceIds = entries.flatMap(({ oldIndex }, index) => {
+    if (oldIndex < 0) return [];
+    const oldNextIndex = oldIndex + 1 < blocks.length ? oldIndex + 1 : null;
+    const newNextIndex =
+      index + 1 < entries.length ? entries[index + 1].oldIndex : null;
+    if (oldNextIndex === newNextIndex) return [];
+    const place = placeByOrder.get(oldIndex);
+    return place ? [place.id] : [];
+  });
 
   const nextDays: DayPlan[] = days.map((item) =>
     item.dayIndex === dayIndex ? { ...item, timeBlocks: newBlocks } : item,
@@ -214,11 +221,12 @@ export async function POST(
       data: { days: JSON.stringify(nextDays) },
     });
 
-    // 地点增删会改变相邻关系，清空当天路段的路线缓存
-    await tx.place.updateMany({
-      where: { itineraryId: itinerary.id, dayIndex },
-      data: { transitDetails: null },
-    });
+    if (invalidatedPlaceIds.length > 0) {
+      await tx.place.updateMany({
+        where: { id: { in: invalidatedPlaceIds } },
+        data: { transitDetails: null },
+      });
+    }
 
     return place;
   });

@@ -15,61 +15,72 @@ model User {
   phone        String?  @unique
   email        String?  @unique
   passwordHash String
+  friendCode   String   @unique // 好友码，形如 ZY-GBSMZG
   nickname     String?
   bio          String?
   avatarStyle  String   @default("sunset")
   theme        String   @default("spring") // spring | summer | autumn | winter
   viewMode     String   @default("footprint") // footprint | pages
+  preferences  String   @default("[]") // JSON 数组字符串，如 ["nature","food"]
   createdAt    DateTime @default(now())
 
-  trips         Trip[]
-  notifications Notification[]
-  checkIns      CheckIn[]
-  cityTickets   CityTicket[]
+  trips       Trip[]
+  checkIns    CheckIn[]
+  cityTickets CityTicket[]
+
+  ownedGroups         TripGroup[]   @relation("TripGroupOwner")
+  groupMemberships    GroupMember[]
+  sentFriendships     Friendship[]  @relation("FriendshipRequester")
+  receivedFriendships Friendship[]  @relation("FriendshipReceiver")
+  sentMessages        Message[]     @relation("MessageSender")
+  receivedMessages    Message[]     @relation("MessageReceiver")
 }
 
 model Trip {
-  id                 String    @id @default(cuid())
-  userId             String
-  title              String
-  origin             String?
-  destination        String
-  destinations       String? // JSON 数组字符串，多目的地场景
-  days               Int
-  budget             String // economy | comfort | luxury
-  budgetAmount       Int? // 预算金额（元）
-  startDate          DateTime?
-  endDate            DateTime?
-  durationDays       Int       @default(0) // 按起止日期自动计算的天数
-  durationNights     Int       @default(0) // 按起止日期自动计算的晚数
-  arrivalTimeSlot    String? // 抵达时段：清晨/上午/中午/下午/晚上/深夜
-  departureTimeSlot  String? // 返程时段
-  arrivalExactTime   String? // 抵达具体时间，如 09:30
-  departureExactTime String? // 返程具体时间
-  hotelNeed          String    @default("need_recommend") // need_recommend | already_booked
-  hotelDetails       String? // 已确定的酒店名称或住宿区域
-  hotelAddress       String? // 酒店高德地址
-  hotelLat           Float? // 酒店纬度
-  hotelLng           Float? // 酒店经度
-  travelKeywords     String    @default("[]") // JSON 数组字符串（SQLite 不支持原生数组）
-  travelPace         String    @default("moderate") // relaxed | moderate | packed
-  transportPreference String   @default("ai_recommend") // transit | taxi | driving | mixed | ai_recommend
-  adults             Int       @default(1)
-  children           Int       @default(0)
-  preferences        String    @default("[]") // JSON 数组字符串，如 ["nature","food"]
-  customRequirements String? // 用户自定义行程要求，如「必须住在西湖附近」
-  status             String    @default("generating") // generating | selected | completed
-  isVisited          Boolean   @default(false) // 是否已完成打卡（进入旅行足迹）
-  distance           Float     @default(0) // 总里程（km）
-  transportMode      String    @default("") // plane | train | car
-  createdAt          DateTime  @default(now())
+  id                  String    @id @default(cuid())
+  userId              String
+  title               String
+  origin              String?
+  destination         String
+  destinations        String? // JSON 数组字符串，多目的地场景
+  days                Int
+  budget              String // economy | comfort | luxury
+  budgetAmount        Int? // 预算金额（元）
+  startDate           DateTime?
+  endDate             DateTime?
+  durationDays        Int       @default(0) // 按起止日期自动计算的天数
+  durationNights      Int       @default(0) // 按起止日期自动计算的晚数
+  arrivalTimeSlot     String? // 抵达时段：清晨/上午/中午/下午/晚上/深夜
+  departureTimeSlot   String? // 返程时段
+  arrivalExactTime    String? // 抵达具体时间，如 09:30
+  departureExactTime  String? // 返程具体时间
+  hotelNeed           String    @default("need_recommend") // need_recommend | already_booked
+  hotelDetails        String? // 已确定的酒店名称或住宿区域
+  hotelAddress        String? // 酒店高德地址
+  hotelLat            Float? // 酒店纬度
+  hotelLng            Float? // 酒店经度
+  travelKeywords      String    @default("[]") // JSON 数组字符串（SQLite 不支持原生数组）
+  travelPace          String    @default("moderate") // relaxed | moderate | packed
+  transportPreference String    @default("ai_recommend") // transit | taxi | driving | mixed | ai_recommend
+  adults              Int       @default(1)
+  children            Int       @default(0)
+  preferences         String    @default("[]") // JSON 数组字符串，如 ["nature","food"]
+  customRequirements  String? // 用户自定义行程要求，如「必须住在西湖附近」
+  status              String    @default("generating") // generating | pending_selection | selected | completed
+  isVisited           Boolean   @default(false) // 派生字段：仅 status = completed 时为 true
+  distance            Float     @default(0) // 总里程（km）
+  transportMode       String    @default("") // plane | train | car
+  shareToken          String?   @unique // 只读分享令牌
+  shareCreatedAt      DateTime?
+  createdAt           DateTime  @default(now())
 
-  user        User        @relation(fields: [userId], references: [id], onDelete: Cascade)
-  itineraries Itinerary[]
-  checkIns    CheckIn[]
-  photos      PhotoMeta[]
-  expenses    Expense[]
+  user           User            @relation(fields: [userId], references: [id], onDelete: Cascade)
+  itineraries    Itinerary[]
+  checkIns       CheckIn[]
+  photos         PhotoMeta[]
+  expenses       Expense[]
   checklistItems ChecklistItem[]
+  tripGroups     TripGroup[]
 
   @@index([userId, createdAt])
 }
@@ -89,38 +100,22 @@ model Itinerary {
 }
 
 model Place {
-  id          String  @id @default(cuid())
-  itineraryId String
-  dayIndex    Int
-  sortOrder   Int     @default(0) // 同日内的顺序，供地图路线规划使用
-  name        String
-  category    String // attraction | food | transport
-  address     String?
-  lat         Float?
-  lng         Float?
-  amapPoiId   String?
-  notes       String?
+  id             String  @id @default(cuid())
+  itineraryId    String
+  dayIndex       Int
+  sortOrder      Int     @default(0) // 同日内的顺序，供地图路线规划使用
+  name           String
+  category       String // attraction | food | transport
+  address        String?
+  lat            Float?
+  lng            Float?
+  amapPoiId      String?
+  notes          String?
   transitDetails String? // JSON：到下一个地点的路线详情缓存（按出行方式分组）
 
   itinerary Itinerary @relation(fields: [itineraryId], references: [id], onDelete: Cascade)
 
   @@index([itineraryId, dayIndex, sortOrder])
-}
-
-model Notification {
-  id        String    @id @default(cuid())
-  userId    String
-  type      String // trip_generated | variant_selected | system
-  title     String
-  content   String
-  tripId    String?
-  readAt    DateTime?
-  createdAt DateTime  @default(now())
-
-  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
-
-  @@index([userId, createdAt])
-  @@index([userId, readAt])
 }
 
 model CheckIn {
@@ -131,15 +126,16 @@ model CheckIn {
   province  String? // 省 / 直辖市，用于「按省份」统计
   city      String?
   country   String   @default("中国")
-  lat       Float
-  lng       Float
+  lat       Float?
+  lng       Float?
   photos    String   @default("[]") // JSON 数组字符串（SQLite 不支持 String[]）
   notes     String   @default("")
   visitDate DateTime
   createdAt DateTime @default(now())
 
-  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
-  trip Trip @relation(fields: [tripId], references: [id], onDelete: Cascade)
+  user          User        @relation(fields: [userId], references: [id], onDelete: Cascade)
+  trip          Trip        @relation(fields: [tripId], references: [id], onDelete: Cascade)
+  photoMetadata PhotoMeta[]
 
   @@index([userId, visitDate])
   @@index([tripId, visitDate])
@@ -147,10 +143,10 @@ model CheckIn {
 
 // 城市票根：只保存用户为该城市写下的专属备注，行程统计由 CheckIn 实时聚合
 model CityTicket {
-  id        String   @id @default(cuid())
-  userId    String
-  cityName  String // 城市名称，与 CheckIn.city 聚合后的名称保持一致
-  notes     String   @default("") // 票根专属出行感悟 / 备注
+  id       String @id @default(cuid())
+  userId   String
+  cityName String // 城市名称，与 CheckIn.city 聚合后的名称保持一致
+  notes    String @default("") // 票根专属出行感悟 / 备注
 
   // 票面展示覆盖项：只影响票根展示，不改变真实打卡数据
   coverPhotoUrl    String? // 封面照片：网络地址或 IndexedDB Key
@@ -158,8 +154,8 @@ model CityTicket {
   customDistance   Float? // 覆盖展示的旅行距离（km）
   customStartDate  DateTime?
   customEndDate    DateTime?
-  templateStyle    String   @default("classic") // classic | cloud | vintage
-  themeColor       String   @default("default") // 票根独立配色
+  templateStyle    String    @default("classic") // classic | cloud | vintage
+  themeColor       String    @default("default") // 票根独立配色
 
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
@@ -194,16 +190,19 @@ model Expense {
 model PhotoMeta {
   id           String   @id @default(cuid())
   tripId       String
-  localDbKey   String   @unique // 对应 IndexedDB 中的照片存储 Key
-  lat          Float // EXIF 提取的纬度
-  lng          Float // EXIF 提取的经度
+  checkInId    String?
+  localDbKey   String   @unique // 对应 IndexedDB 中的照片存储 Key 或外部图片地址
+  lat          Float? // 打卡或 EXIF 纬度；无坐标打卡不伪造定位
+  lng          Float? // 打卡或 EXIF 经度；无坐标打卡不伪造定位
   takenAt      DateTime // 拍摄时间
   locationName String   @default("") // 反查出的地名
   createdAt    DateTime @default(now())
 
-  trip Trip @relation(fields: [tripId], references: [id], onDelete: Cascade)
+  trip    Trip     @relation(fields: [tripId], references: [id], onDelete: Cascade)
+  checkIn CheckIn? @relation(fields: [checkInId], references: [id], onDelete: Cascade)
 
   @@index([tripId, takenAt])
+  @@index([checkInId, takenAt])
 }
 
 // 行前准备清单：按行程维度保存手动添加或 AI 生成的待办事项
@@ -219,4 +218,72 @@ model ChecklistItem {
 
   @@index([tripId, category])
   @@index([tripId, createdAt])
+}
+
+// ─────────────────────────────────────────────────────────────
+// 同行旅伴
+// SQLite 不支持 Prisma enum / Json：status、role、type 用 String 并注释取值范围，
+// content 用 JSON 字符串存储，读取时手动 JSON.parse。
+// ─────────────────────────────────────────────────────────────
+
+// 好友关系：一条记录代表「userId 向 friendId 发起」，status = accepted 后双向可见
+model Friendship {
+  id        String   @id @default(cuid())
+  userId    String
+  friendId  String
+  status    String   @default("pending") // pending | accepted
+  createdAt DateTime @default(now())
+
+  user   User @relation("FriendshipRequester", fields: [userId], references: [id], onDelete: Cascade)
+  friend User @relation("FriendshipReceiver", fields: [friendId], references: [id], onDelete: Cascade)
+
+  @@unique([userId, friendId])
+  @@index([friendId, status])
+}
+
+// 多人行程群
+model TripGroup {
+  id         String   @id @default(cuid())
+  name       String
+  ownerId    String
+  inviteCode String   @unique // 入群口令，形如 ZY-XXXXXX
+  tripId     String? // 可关联到具体行程
+  createdAt  DateTime @default(now())
+
+  owner   User          @relation("TripGroupOwner", fields: [ownerId], references: [id], onDelete: Cascade)
+  trip    Trip?         @relation(fields: [tripId], references: [id], onDelete: SetNull)
+  members GroupMember[]
+
+  @@index([ownerId])
+}
+
+// 群成员
+model GroupMember {
+  id       String   @id @default(cuid())
+  groupId  String
+  userId   String
+  role     String   @default("member") // owner | member
+  joinedAt DateTime @default(now())
+
+  group TripGroup @relation(fields: [groupId], references: [id], onDelete: Cascade)
+  user  User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([groupId, userId])
+  @@index([userId, joinedAt])
+}
+
+// 站内消息：好友申请 / 群邀请 / 攻略分享
+model Message {
+  id         String   @id @default(cuid())
+  senderId   String
+  receiverId String
+  type       String // friend_request | group_invite | share_guide
+  content    String   @default("{}") // JSON 字符串（SQLite 不支持 Json）
+  isRead     Boolean  @default(false)
+  createdAt  DateTime @default(now())
+
+  sender   User @relation("MessageSender", fields: [senderId], references: [id], onDelete: Cascade)
+  receiver User @relation("MessageReceiver", fields: [receiverId], references: [id], onDelete: Cascade)
+
+  @@index([receiverId, isRead, createdAt])
 }

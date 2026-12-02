@@ -15,9 +15,12 @@ type LocatablePlace = {
   lng: number | null;
 };
 
-export async function GET(
+type LegParams = { id: string; placeId: string };
+
+async function handleLegRequest(
   request: Request,
-  { params }: { params: { id: string; placeId: string } },
+  params: LegParams,
+  loadOnMiss: boolean,
 ) {
   const session = await getServerSession(authOptions);
   if (!session?.user?.id) {
@@ -67,7 +70,7 @@ export async function GET(
     );
   }
 
-  // 缓存命中：直接返回，不消耗高德额度
+  // 两种请求都可直接读缓存；只有显式 POST 会在未命中时调用高德并写入
   const cache = parseLegCache(place.transitDetails);
   if (cache && cache.toPlaceId === next.id) {
     const cachedDetail = cache.modes[mode];
@@ -78,6 +81,13 @@ export async function GET(
     ) {
       return NextResponse.json({ ...cachedDetail, cached: true });
     }
+  }
+
+  if (!loadOnMiss) {
+    return NextResponse.json(
+      { error: "路线尚未缓存", code: "CACHE_MISS" },
+      { status: 404 },
+    );
   }
 
   const destinationCity = place.itinerary.trip.destination;
@@ -123,4 +133,18 @@ export async function GET(
       error instanceof Error ? error.message : "路线获取失败，请稍后再试";
     return NextResponse.json({ error: message }, { status: 502 });
   }
+}
+
+export async function GET(
+  request: Request,
+  { params }: { params: LegParams },
+) {
+  return handleLegRequest(request, params, false);
+}
+
+export async function POST(
+  request: Request,
+  { params }: { params: LegParams },
+) {
+  return handleLegRequest(request, params, true);
 }

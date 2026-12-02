@@ -12,6 +12,7 @@ import {
   type TravelPace,
 } from "@/lib/constants";
 import type { GenerateInput } from "@/lib/ai/prompt";
+import { TRIP_DAY_MAX, TRIP_DAY_MIN } from "@/config/trip-rules";
 
 export type ParseInputResult =
   | { ok: true; value: GenerateInput }
@@ -61,8 +62,15 @@ export function parseGenerateInput(body: unknown): ParseInputResult {
     typeof raw.origin === "string" ? raw.origin.trim().slice(0, 30) : "";
 
   const days = Number(raw.days);
-  if (!Number.isInteger(days) || days < 1 || days > 10) {
-    return { ok: false, error: "行程天数需在 1-10 天之间" };
+  if (
+    !Number.isInteger(days) ||
+    days < TRIP_DAY_MIN ||
+    days > TRIP_DAY_MAX
+  ) {
+    return {
+      ok: false,
+      error: `行程天数需在 ${TRIP_DAY_MIN}-${TRIP_DAY_MAX} 天之间`,
+    };
   }
 
   if (!BUDGET_OPTIONS.some((option) => option.value === raw.budget)) {

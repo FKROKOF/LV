@@ -35,12 +35,13 @@ export default function MapDemoPage() {
       </div>
 
       <div className="mt-5 rounded-xl border bg-background p-4 text-xs leading-relaxed text-muted-foreground">
-        <p className="font-medium text-foreground">需要配置的两个 Key</p>
+        <p className="font-medium text-foreground">平台统一提供两个 Key</p>
         <p className="mt-1.5">
-          <code className="rounded bg-secondary px-1">NEXT_PUBLIC_AMAP_JS_KEY</code>{" "}
-          用于本页地图渲染（服务平台选「Web端(JS API)」）；
+          <code className="rounded bg-secondary px-1">AMAP_JS_KEY</code>{" "}
+          用于地图渲染（服务平台选「Web端(JS API)」）；
           <code className="ml-1 rounded bg-secondary px-1">AMAP_WEB_SERVICE_KEY</code>{" "}
           用于行程详情页的地点定位与路线规划（服务平台选「Web服务」），两者不能混用。
+          两者均由平台在服务端配置，登录用户直接使用，无需自行申请。
         </p>
       </div>
     </div>

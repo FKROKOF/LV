@@ -16,9 +16,8 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
 import { cn } from "@/lib/utils";
+import { MAX_TIME_BLOCKS_PER_DAY } from "@/config/trip-rules";
 import type { PlaceCategory } from "@/lib/ai/schema";
-
-export const MAX_BLOCKS_PER_DAY = 8;
 
 const CATEGORY_OPTIONS: { value: PlaceCategory; label: string }[] = [
   { value: "attraction", label: "景点" },
@@ -50,7 +49,7 @@ type PlaceDialogProps = {
   dayTheme: string;
   mode: "create" | "edit";
   editing?: PlaceDialogEditing | null;
-  /** 当日现有时间块，用于达到 8 个时勾选移除 */
+  /** 当日现有时间块，达到上限时勾选移除 */
   blocks: PlaceDialogBlock[];
   onSaved: () => void;
 };
@@ -97,10 +96,10 @@ export function PlaceDialog({
     }
   }, [open, mode, editing]);
 
-  // 新增后当天不能超过 8 个：需要用户先勾选移除足够数量的已有地点
+  // 新增后当天不能超过上限：需要用户先勾选移除足够数量的已有地点
   const requiredRemovals =
-    mode === "create" && blocks.length >= MAX_BLOCKS_PER_DAY
-      ? blocks.length + 1 - MAX_BLOCKS_PER_DAY
+    mode === "create" && blocks.length >= MAX_TIME_BLOCKS_PER_DAY
+      ? blocks.length + 1 - MAX_TIME_BLOCKS_PER_DAY
       : 0;
 
   function toggleRemove(index: number) {
@@ -258,7 +257,7 @@ export function PlaceDialog({
           {requiredRemovals > 0 ? (
             <div className="space-y-2 rounded-lg border border-amber-200/80 bg-amber-50/60 p-3">
               <p className="text-xs leading-relaxed text-amber-800">
-                当天已有 {blocks.length} 个地点，最多 {MAX_BLOCKS_PER_DAY} 个。
+                当天已有 {blocks.length} 个地点，最多 {MAX_TIME_BLOCKS_PER_DAY} 个。
                 请先勾选移除至少 {requiredRemovals} 个，再加入新地点。
               </p>
               <div className="max-h-40 space-y-1.5 overflow-y-auto overscroll-contain pr-1">

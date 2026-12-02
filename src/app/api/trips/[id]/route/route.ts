@@ -10,9 +10,9 @@ import {
   type RouteMode,
 } from "@/lib/amap/server";
 import { amapErrorResponse } from "@/lib/amap/http";
+import { MAX_TIME_BLOCKS_PER_DAY } from "@/config/trip-rules";
 
 const MODES: RouteMode[] = ["walking", "driving", "transit"];
-const MAX_PLACES_PER_DAY = 8;
 // 同一天内两点直线距离超过该值时，视为坐标异常（通常是同名地点被地理编码到了别的城市）
 const SUSPECT_DISTANCE_KM = 150;
 
@@ -89,7 +89,7 @@ export async function POST(
   const places = await prisma.place.findMany({
     where: { itineraryId: itinerary.id, dayIndex },
     orderBy: { sortOrder: "asc" },
-    take: MAX_PLACES_PER_DAY,
+    take: MAX_TIME_BLOCKS_PER_DAY,
     select: { id: true, name: true, lat: true, lng: true },
   });
 

@@ -4,23 +4,16 @@ import Image from "next/image";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { signOut } from "next-auth/react";
-import {
-  Bell,
-  CircleUser,
-  Compass,
-  LayoutGrid,
-  LogOut,
-  Route,
-} from "lucide-react";
+import { CircleUser, Compass, LayoutGrid, LogOut, Route, Users } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { AvatarPicker } from "@/components/layout/avatar-picker";
 
 const NAV_ITEMS = [
   { href: "/dashboard", label: "首页", icon: LayoutGrid, match: "exact" },
   { href: "/trips", label: "我的行程", icon: Route, match: "prefix" },
+  { href: "/companions", label: "同行旅伴", icon: Users, match: "prefix" },
   { href: "/footprints", label: "拾光", icon: Compass, match: "prefix" },
   { href: "/profile", label: "我的", icon: CircleUser, match: "prefix" },
-  { href: "/notifications", label: "通知中心", icon: Bell, match: "prefix" },
 ] as const;
 
 function isActive(pathname: string, href: string, match: "exact" | "prefix") {

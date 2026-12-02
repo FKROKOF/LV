@@ -4,6 +4,13 @@ import { authOptions } from "@/lib/auth";
 import { prisma } from "@/lib/prisma";
 import { geocodePlace, reverseGeocode } from "@/lib/amap/server";
 import { amapErrorResponse } from "@/lib/amap/http";
+import {
+  PhotoMetadataError,
+  parseCheckInPhotoReferences,
+  readCheckInPhotoReferences,
+  syncCheckInPhotoMetadata,
+} from "@/lib/photo-metadata";
+import { syncTripVisitState } from "@/lib/trip-state";
 
 function parseVisitDate(value: unknown) {
   if (typeof value !== "string" || !value.trim()) return null;
@@ -11,33 +18,11 @@ function parseVisitDate(value: unknown) {
   return Number.isNaN(date.getTime()) ? null : date;
 }
 
-function parsePhotos(value: unknown) {
-  if (!Array.isArray(value)) return [];
-  return value
-    .filter((item): item is string => typeof item === "string")
-    .map((item) => item.trim())
-    .filter((item) => {
-      // IndexedDB Key（照片存本机）或网络 / data URL
-      if (item.startsWith("photo_")) return item.length <= 80;
-      if (item.startsWith("data:image/")) return item.length <= 4_000_000;
-      return /^https?:\/\//i.test(item) && item.length <= 2048;
-    });
-}
-
-function readPhotos(raw: string): string[] {
-  try {
-    const parsed = JSON.parse(raw);
-    return Array.isArray(parsed)
-      ? parsed.filter((item): item is string => typeof item === "string")
-      : [];
-  } catch {
-    return [];
-  }
-}
-
 /** 同一条打卡追加照片：保留已有照片并去重 */
 function mergePhotos(raw: string, incoming: string[]) {
-  return Array.from(new Set([...readPhotos(raw), ...incoming]));
+  return Array.from(
+    new Set([...readCheckInPhotoReferences(raw), ...incoming]),
+  );
 }
 
 export async function POST(request: Request) {
@@ -92,8 +77,8 @@ export async function POST(request: Request) {
         })
       : null;
 
-    let lat: number;
-    let lng: number;
+    let lat: number | null;
+    let lng: number | null;
     if (inputLat !== null && inputLng !== null) {
       lat = inputLat;
       lng = inputLng;
@@ -102,22 +87,34 @@ export async function POST(request: Request) {
       lat = existing.lat;
       lng = existing.lng;
     } else {
-      const place = await geocodePlace(placeName, trip.destination);
-      lat = place.lat;
-      lng = place.lng;
+      // 与手动地点一致：地理编码失败时保留文字打卡，不阻塞保存
+      const place = await geocodePlace(placeName, trip.destination).catch(
+        () => null,
+      );
+      lat = place?.lat ?? null;
+      lng = place?.lng ?? null;
     }
     const region =
-      !existing || (inputLat !== null && inputLng !== null)
+      lat !== null &&
+      lng !== null &&
+      (!existing || (inputLat !== null && inputLng !== null))
         ? await reverseGeocode(lng, lat).catch(() => null)
         : null;
-    const photos = parsePhotos(body?.photos);
+    const photos = parseCheckInPhotoReferences(body?.photos, session.user.id);
+    if (!photos) {
+      return NextResponse.json(
+        { error: "照片数据不合法或不属于当前账号" },
+        { status: 400 },
+      );
+    }
 
     if (existing) {
-      const [checkIn] = await prisma.$transaction([
-        prisma.checkIn.update({
+      const mergedPhotos = mergePhotos(existing.photos, photos);
+      const checkIn = await prisma.$transaction(async (tx) => {
+        const updated = await tx.checkIn.update({
           where: { id: existing.id },
           data: {
-            photos: JSON.stringify(mergePhotos(existing.photos, photos)),
+            photos: JSON.stringify(mergedPhotos),
             notes: notes || existing.notes,
             visitDate,
             lat,
@@ -127,18 +124,26 @@ export async function POST(request: Request) {
             country: region?.country || existing.country || "中国",
           },
           select: { id: true, placeName: true },
-        }),
-        prisma.trip.update({
-          where: { id: trip.id },
-          data: { isVisited: true },
-        }),
-      ]);
+        });
+        await syncCheckInPhotoMetadata(tx, {
+          checkInId: existing.id,
+          tripId: trip.id,
+          userId: session.user.id,
+          placeName,
+          visitDate,
+          lat,
+          lng,
+          photos: mergedPhotos,
+        });
+        await syncTripVisitState(trip.id, tx);
+        return updated;
+      });
 
       return NextResponse.json({ checkIn, updated: true });
     }
 
-    const [checkIn] = await prisma.$transaction([
-      prisma.checkIn.create({
+    const checkIn = await prisma.$transaction(async (tx) => {
+      const created = await tx.checkIn.create({
         data: {
           userId: session.user.id,
           tripId: trip.id,
@@ -153,15 +158,26 @@ export async function POST(request: Request) {
           visitDate,
         },
         select: { id: true, placeName: true },
-      }),
-      prisma.trip.update({
-        where: { id: trip.id },
-        data: { isVisited: true },
-      }),
-    ]);
+      });
+      await syncCheckInPhotoMetadata(tx, {
+        checkInId: created.id,
+        tripId: trip.id,
+        userId: session.user.id,
+        placeName,
+        visitDate,
+        lat,
+        lng,
+        photos,
+      });
+      await syncTripVisitState(trip.id, tx);
+      return created;
+    });
 
     return NextResponse.json({ checkIn, updated: false });
   } catch (error) {
+    if (error instanceof PhotoMetadataError) {
+      return NextResponse.json({ error: error.message }, { status: 400 });
+    }
     return amapErrorResponse(error);
   }
 }

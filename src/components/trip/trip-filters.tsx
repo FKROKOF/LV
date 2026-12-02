@@ -5,6 +5,10 @@ import { cn } from "@/lib/utils";
 const FILTERS: { value: "all" | TripStatus; label: string }[] = [
   { value: "all", label: "全部" },
   { value: "generating", label: TRIP_STATUS_META.generating.label },
+  {
+    value: "pending_selection",
+    label: TRIP_STATUS_META.pending_selection.label,
+  },
   { value: "selected", label: TRIP_STATUS_META.selected.label },
   { value: "completed", label: TRIP_STATUS_META.completed.label },
 ];

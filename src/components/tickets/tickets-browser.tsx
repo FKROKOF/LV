@@ -3,6 +3,7 @@
 import { useMemo, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import {
+  BookOpen,
   Download,
   Loader2,
   Pencil,
@@ -13,11 +14,23 @@ import {
 import { cn } from "@/lib/utils";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
+import { PassportBook } from "@/components/tickets/passport-book";
 import { TicketCarousel } from "@/components/tickets/ticket-carousel";
 import { useGenerateTicketImage } from "@/hooks/use-generate-ticket-image";
-import type { TicketView } from "@/components/tickets/types";
+import type {
+  PassportCity,
+  PassportProfile,
+  TicketView,
+} from "@/components/tickets/types";
 
 type FilterKey = "all" | "recent" | "region";
+
+type TicketMode = "single" | "passport";
+
+const MODE_OPTIONS: { id: TicketMode; label: string; icon: typeof Ticket }[] = [
+  { id: "single", label: "单张票根", icon: Ticket },
+  { id: "passport", label: "我的护照本", icon: BookOpen },
+];
 
 const FILTERS: { id: FilterKey; label: string }[] = [
   { id: "all", label: "全部" },
@@ -92,10 +105,14 @@ function RoundAction({
 export function TicketsBrowser({
   tickets,
   initialCity,
+  passport,
+  passportCities,
 }: {
   tickets: TicketView[];
   /** 从地图 InfoWindow 跳转时带过来的城市，用于直接定位对应票根 */
   initialCity?: string;
+  passport: PassportProfile;
+  passportCities: PassportCity[];
 }) {
   const router = useRouter();
   const initialTicket = useMemo(
@@ -104,14 +121,16 @@ export function TicketsBrowser({
   );
   const [keyword, setKeyword] = useState("");
   const [filter, setFilter] = useState<FilterKey>("all");
+  const [mode, setMode] = useState<TicketMode>("single");
   const [activeId, setActiveId] = useState(
     initialTicket?.id ?? tickets[0]?.id ?? "",
   );
   const cardNodes = useRef(new Map<string, HTMLElement>());
+  const passportRef = useRef<HTMLDivElement>(null);
   const { generating, saveImage, shareImage } = useGenerateTicketImage();
-  const [pendingAction, setPendingAction] = useState<"save" | "share" | null>(
-    null,
-  );
+  const [pendingAction, setPendingAction] = useState<
+    "save" | "share" | "passport" | null
+  >(null);
 
   const filtered = useMemo(() => {
     const query = keyword.trim().toLowerCase();
@@ -188,9 +207,61 @@ export function TicketsBrowser({
     }
   }
 
+  async function handleSavePassport() {
+    setPendingAction("passport");
+    try {
+      await saveImage(passportRef.current, "bovue-passport.png", "我的旅行护照");
+    } finally {
+      setPendingAction(null);
+    }
+  }
+
+  // 护照集章墙 → 单张票根；仅有行程没有票根时退回行程详情
+  function openStamp(city: PassportCity) {
+    if (city.ticketId) {
+      setKeyword("");
+      setFilter("all");
+      setActiveId(city.ticketId);
+      setMode("single");
+      return;
+    }
+    if (city.tripId) router.push(`/trips/${city.tripId}`);
+  }
+
   return (
     <div className="w-full">
-      <div className="relative">
+      <div className="relative flex w-full max-w-xs rounded-full border border-border/60 bg-secondary/70 p-1">
+        <span
+          aria-hidden
+          className={cn(
+            "absolute inset-y-1 left-1 w-[calc((100%-0.5rem)/2)] rounded-full bg-card shadow-[0_6px_16px_-10px_rgba(15,23,42,0.45)] transition-transform duration-300 ease-out",
+            mode === "passport" && "translate-x-full",
+          )}
+        />
+        {MODE_OPTIONS.map((option) => {
+          const Icon = option.icon;
+          const active = mode === option.id;
+          return (
+            <button
+              key={option.id}
+              type="button"
+              onClick={() => setMode(option.id)}
+              aria-pressed={active}
+              className={cn(
+                "relative z-10 flex flex-1 items-center justify-center gap-1.5 rounded-full py-1.5 text-xs font-medium transition-colors duration-250",
+                active
+                  ? "text-foreground"
+                  : "text-muted-foreground hover:text-foreground",
+              )}
+            >
+              <Icon className="h-3.5 w-3.5" />
+              {option.label}
+            </button>
+          );
+        })}
+      </div>
+
+      <div className="relative mt-4">
         <Search className="pointer-events-none absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
         <Input
           value={keyword}
@@ -215,44 +286,76 @@ export function TicketsBrowser({
       </div>
 
       {filtered.length > 0 ? (
-        <>
-          <div className="mt-4">
-            <TicketCarousel
-              tickets={filtered}
-              initialId={initialTicket?.id}
-              onActiveChange={(ticket) => setActiveId(ticket.id)}
-              onCardMount={(id, node) => {
-                if (node) {
-                  cardNodes.current.set(id, node);
-                } else {
-                  cardNodes.current.delete(id);
-                }
-              }}
-            />
-          </div>
+        mode === "single" ? (
+          <>
+            <div className="mt-4">
+              <TicketCarousel
+                tickets={filtered}
+                initialId={initialTicket?.id ?? activeId}
+                onActiveChange={(ticket) => setActiveId(ticket.id)}
+                onCardMount={(id, node) => {
+                  if (node) {
+                    cardNodes.current.set(id, node);
+                  } else {
+                    cardNodes.current.delete(id);
+                  }
+                }}
+              />
+            </div>
 
-          <div className="mt-5 flex items-start justify-center gap-8">
-            <RoundAction icon={Pencil} label="编辑" onClick={openEdit} />
-            <RoundAction
-              icon={Download}
-              label="保存图片"
-              busy={pendingAction === "save"}
-              disabled={generating}
-              onClick={() => void handleSaveImage()}
-            />
-            <RoundAction
-              icon={Share2}
-              label="分享"
-              busy={pendingAction === "share"}
-              disabled={generating}
-              onClick={() => void handleShare()}
-            />
-          </div>
+            <div className="mt-5 flex items-start justify-center gap-8">
+              <RoundAction icon={Pencil} label="编辑" onClick={openEdit} />
+              <RoundAction
+                icon={Download}
+                label="保存图片"
+                busy={pendingAction === "save"}
+                disabled={generating}
+                onClick={() => void handleSaveImage()}
+              />
+              <RoundAction
+                icon={Share2}
+                label="分享"
+                busy={pendingAction === "share"}
+                disabled={generating}
+                onClick={() => void handleShare()}
+              />
+            </div>
 
-          <p className="mt-5 text-center text-[11px] tracking-[0.08em] text-muted-foreground/75">
-            共 {filtered.length} 张票根 · 左右滑动切换城市
-          </p>
-        </>
+            <p className="mt-5 text-center text-[11px] tracking-[0.08em] text-muted-foreground/75">
+              共 {filtered.length} 张票根 · 左右滑动切换城市
+            </p>
+          </>
+        ) : (
+          <>
+            <div ref={passportRef} className="mt-4">
+              <PassportBook
+                profile={passport}
+                cities={passportCities}
+                onSelectCity={openStamp}
+              />
+            </div>
+
+            <div className="mt-4 flex justify-center">
+              <Button
+                type="button"
+                onClick={() => void handleSavePassport()}
+                disabled={generating}
+                className="btn-coral h-11 gap-2 rounded-full px-6 text-sm font-medium"
+              >
+                {pendingAction === "passport" ? (
+                  <Loader2 className="h-4 w-4 animate-spin" />
+                ) : (
+                  <Download className="h-4 w-4" />
+                )}
+                生成护照长图
+              </Button>
+            </div>
+
+            <p className="mt-3 text-center text-[11px] tracking-[0.08em] text-muted-foreground/75">
+              {filtered.length} 个城市已盖章 · 点击印章查看单张票根
+            </p>
+          </>
+        )
       ) : (
         <div className="mx-auto mt-8 flex max-w-sm flex-col items-center gap-3 rounded-3xl border border-dashed border-border/70 bg-card/60 px-6 py-12 text-center">
           <span className="flex h-12 w-12 items-center justify-center rounded-full bg-secondary text-muted-foreground">

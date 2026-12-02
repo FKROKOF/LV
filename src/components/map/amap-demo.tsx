@@ -12,7 +12,6 @@ import {
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
-import { getAmapJsKey, loadAmap } from "@/lib/amap/loader";
 
 const CITIES = [
   { name: "北京", lng: 116.397428, lat: 39.90923, desc: "天安门广场" },
@@ -32,20 +31,12 @@ export function AmapDemo() {
   const [status, setStatus] = useState<Status>("loading");
   const [retryToken, setRetryToken] = useState(0);
 
-  const hasSecurityCode = Boolean(
-    process.env.NEXT_PUBLIC_AMAP_SECURITY_CODE?.trim(),
-  );
-
   useEffect(() => {
-    if (!getAmapJsKey()) {
-      setStatus("missing");
-      return;
-    }
-
     let cancelled = false;
     setStatus("loading");
 
-    loadAmap()
+    import("@/lib/amap/loader")
+      .then(({ loadAmap }) => loadAmap())
       .then((AMap) => {
         if (cancelled || !containerRef.current || mapRef.current) return;
 
@@ -100,8 +91,13 @@ export function AmapDemo() {
         map.setFitView(undefined, false, [48, 48, 48, 48]);
         setStatus("ready");
       })
-      .catch(() => {
-        if (!cancelled) setStatus("error");
+      .catch((error: unknown) => {
+        if (cancelled) return;
+        setStatus(
+          error instanceof Error && error.message === "AMAP_JS_KEY_MISSING"
+            ? "missing"
+            : "error",
+        );
       });
 
     return () => {
@@ -165,16 +161,15 @@ export function AmapDemo() {
                   <AlertTriangle className="h-4 w-4" />
                 </span>
                 <div>
-                  <p className="text-sm font-medium">还没有配置高德 JS API Key</p>
+                  <p className="text-sm font-medium">地图服务暂未开启</p>
                   <p className="mt-1 text-xs leading-relaxed text-muted-foreground">
-                    在项目根目录的 <code className="rounded bg-secondary px-1">.env</code>{" "}
-                    中填写下面两项，保存后重启 <code className="rounded bg-secondary px-1">npm run dev</code>，刷新本页即可看到地图。
+                    地图 Key 由平台在服务端统一配置，所有用户共享同一额度，无需自行申请。
                   </p>
                 </div>
               </div>
               <pre className="overflow-x-auto rounded-xl border bg-background p-4 text-xs leading-relaxed text-foreground">
-{`NEXT_PUBLIC_AMAP_JS_KEY="你的 Web端(JS API) Key"
-NEXT_PUBLIC_AMAP_SECURITY_CODE="你的安全密钥 jscode"`}
+{`AMAP_JS_KEY="平台的 Web端(JS API) Key"
+AMAP_SECURITY_CODE="平台的安全密钥 jscode"`}
               </pre>
               <p className="text-xs text-muted-foreground">
                 2021 年 12 月之后申请的 Key 必须配合安全密钥使用。
@@ -213,7 +208,7 @@ NEXT_PUBLIC_AMAP_SECURITY_CODE="你的安全密钥 jscode"`}
               {status === "ready" ? (
                 <div className="pointer-events-none absolute bottom-3 left-3 flex items-center gap-1.5 rounded-full bg-background/90 px-3 py-1 text-[11px] text-muted-foreground shadow-sm ring-1 ring-border">
                   <MapPin className="h-3 w-3 text-primary" />
-                  点击标记查看信息窗体 · 安全密钥{hasSecurityCode ? "已配置" : "未配置"}
+                  点击标记查看信息窗体
                 </div>
               ) : null}
             </>

@@ -1,4 +1,10 @@
 import {
+  DEFAULT_TIME_BLOCK_SUGGESTION,
+  MAX_TIME_BLOCKS_PER_DAY,
+  PACE_SUGGESTIONS,
+  PLACE_CATEGORIES,
+} from "@/config/trip-rules";
+import {
   BUDGET_OPTIONS,
   TRANSPORT_PREFERENCE_OPTIONS,
   TRAVEL_PACE_OPTIONS,
@@ -45,10 +51,10 @@ export const SYSTEM_PROMPT = `你是一位资深旅行规划师，行程要现�
 额外要求：
 1. 必须输出 A / B / C 三个差异化方案：A 经典必游（覆盖核心地标，动线顺畅）、B 深度人文（老街、博物馆、手作体验，节奏舒缓）、C 轻松度假（自然风光、亲子友好，强度最低）。三个方案的景点组合与每日主题必须明显不同，不能只改标题。
 2. 每个方案的 summary 用 1-2 句话说明差异点，并以「适合：」结尾，说明目标人群，例如「适合：初次到访、想覆盖核心景点的旅行者」。
-3. time 使用 24 小时制 HH:mm；placeCategory 只能是 attraction / food / transport / hotel；notes 写实用提示（预约、营业时间、预算、排队情况等）。notes 与 transportHint 各控制在 25 字以内，summary 不超过 40 字，不要输出任何多余文字，避免内容过长被截断。
+3. time 使用 24 小时制 HH:mm；placeCategory 只能是 ${PLACE_CATEGORIES.join(" / ")}；notes 写实用提示（预约、营业时间、预算、排队情况等）。notes 与 transportHint 各控制在 25 字以内，summary 不超过 40 字，不要输出任何多余文字，避免内容过长被截断。
    住宿：除最后一天返程外，每天必须安排 1 个 placeCategory 为 hotel 的住宿节点（通常在晚餐后），placeName 写具体酒店或住宿区域名称；若用户提出住宿位置要求，必须选择符合该位置的酒店并在 notes 中说明理由。
 4. 预算档位为 economy（经济）/ comfort（舒适）/ luxury（高端），住宿、餐饮与交通建议必须与预算匹配。
-5. days 数组长度必须等于用户指定的天数，dayIndex 从 1 连续递增；每天安排 4-6 个 time block，必须包含早餐、午餐、晚餐。
+5. days 数组长度必须等于用户指定的天数，dayIndex 从 1 连续递增；每天安排 ${DEFAULT_TIME_BLOCK_SUGGESTION.min}-${DEFAULT_TIME_BLOCK_SUGGESTION.max} 个 time block，必须包含早餐、午餐、晚餐；任何节奏下均不得超过 ${MAX_TIME_BLOCKS_PER_DAY} 个。
 6. 输出 JSON 的字段必须严格为：{"variants":[{"variantLabel":"A","summary":"…","days":[{"dayIndex":1,"theme":"…","timeBlocks":[{"time":"08:30","activity":"…","placeName":"…","placeCategory":"attraction","transportHint":"…","notes":"…"}]}]}]}，variants 必须包含 A/B/C 三项，不得改名或省略字段。`;
 
 export function buildSystemPrompt(input: GenerateInput): string {
@@ -83,12 +89,9 @@ export function buildUserPrompt(input: GenerateInput): string {
   const keywords = input.travelKeywords ?? [];
 
   const PACE_GUIDE: Record<TravelPace, string> = {
-    relaxed:
-      "每天安排约 3-5 个节点（含三餐），其中核心景点 1-2 个，留出充足休息与自由活动时间，避免早出晚归",
-    moderate:
-      "每天安排约 5-7 个节点（含三餐），其中核心景点 2-3 个，节奏均衡，兼顾体验与休息",
-    packed:
-      "每天安排约 7-9 个节点（含三餐），其中核心景点 3-4 个，尽可能充实，但避免同一天跨区域折返",
+    relaxed: `每天安排约 ${PACE_SUGGESTIONS.relaxed.timeBlocks.min}-${PACE_SUGGESTIONS.relaxed.timeBlocks.max} 个节点（含三餐），其中核心景点 ${PACE_SUGGESTIONS.relaxed.coreSpots.min}-${PACE_SUGGESTIONS.relaxed.coreSpots.max} 个，留出充足休息与自由活动时间，避免早出晚归`,
+    moderate: `每天安排约 ${PACE_SUGGESTIONS.moderate.timeBlocks.min}-${PACE_SUGGESTIONS.moderate.timeBlocks.max} 个节点（含三餐），其中核心景点 ${PACE_SUGGESTIONS.moderate.coreSpots.min}-${PACE_SUGGESTIONS.moderate.coreSpots.max} 个，节奏均衡，兼顾体验与休息`,
+    packed: `每天安排约 ${PACE_SUGGESTIONS.packed.timeBlocks.min}-${PACE_SUGGESTIONS.packed.timeBlocks.max} 个节点（含三餐），其中核心景点 ${PACE_SUGGESTIONS.packed.coreSpots.min}-${PACE_SUGGESTIONS.packed.coreSpots.max} 个，尽可能充实，但避免同一天跨区域折返`,
   };
 
   const TRANSPORT_GUIDE: Record<TransportPreference, string> = {
