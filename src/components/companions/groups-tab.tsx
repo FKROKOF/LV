@@ -2,6 +2,7 @@
 
 import { useState } from "react";
 import Link from "next/link";
+import { useRouter } from "next/navigation";
 import {
   Copy,
   KeyRound,
@@ -41,14 +42,16 @@ export function GroupsTab({
   onCreate: (name: string, tripId?: string) => Promise<boolean>;
   onJoin: (inviteCode: string) => Promise<boolean>;
 }) {
+  const router = useRouter();
   const [createOpen, setCreateOpen] = useState(false);
   const [joinOpen, setJoinOpen] = useState(false);
   const [faceOpen, setFaceOpen] = useState(false);
   const [groupName, setGroupName] = useState("");
   const [tripId, setTripId] = useState("");
   const [inviteCode, setInviteCode] = useState("");
-
-  const ownedGroups = groups.filter((group) => group.role === "owner");
+  const [faceCode, setFaceCode] = useState("");
+  const [faceName, setFaceName] = useState("");
+  const [faceSubmitting, setFaceSubmitting] = useState(false);
 
   async function handleCreate(event: React.FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -76,6 +79,44 @@ export function GroupsTab({
     if (ok) {
       setJoinOpen(false);
       setInviteCode("");
+    }
+  }
+
+  async function handleFaceJoin(event: React.FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    if (!/^\d{4}$/.test(faceCode)) {
+      toast.info("请输入 4 位数字口令");
+      return;
+    }
+    setFaceSubmitting(true);
+    try {
+      const response = await fetch(
+        "/api/companions/groups/join-by-passcode",
+        {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            passcode: faceCode,
+            groupName: faceName.trim() || undefined,
+          }),
+        },
+      );
+      const data = await response.json().catch(() => null);
+      if (!response.ok) {
+        throw new Error(data?.error ?? "面对面建群失败");
+      }
+      const groupId = data?.groupId;
+      if (!groupId) throw new Error("返回数据异常");
+
+      setFaceOpen(false);
+      setFaceCode("");
+      setFaceName("");
+      router.push(`/companions/groups/${groupId}`);
+      router.refresh();
+    } catch (error) {
+      toast.error(error instanceof Error ? error.message : "面对面建群失败");
+    } finally {
+      setFaceSubmitting(false);
     }
   }
 
@@ -253,46 +294,64 @@ export function GroupsTab({
         </DialogContent>
       </Dialog>
 
-      {/* 面对面建群：展示我创建的群的邀请码 */}
-      <Dialog open={faceOpen} onOpenChange={setFaceOpen}>
+      {/* 面对面建群：4 位数字口令 */}
+      <Dialog
+        open={faceOpen}
+        onOpenChange={(open) => {
+          setFaceOpen(open);
+          if (!open) {
+            setFaceCode("");
+            setFaceName("");
+          }
+        }}
+      >
         <DialogContent className="max-w-md">
           <DialogHeader>
             <DialogTitle>面对面建群</DialogTitle>
             <DialogDescription>
-              让身边的伙伴打开「邀请码入群」，输入下面的邀请码即可加入。
+              30 分钟内与身边同伴输入相同 4 位数字，即可快速成群并互加好友。
             </DialogDescription>
           </DialogHeader>
-          {ownedGroups.length === 0 ? (
-            <p className="rounded-xl border border-dashed border-border/70 bg-card/50 px-3 py-6 text-center text-xs text-muted-foreground">
-              你还没有创建行程群，先点「新建行程群」创建一个吧。
-            </p>
-          ) : (
-            <ul className="space-y-2">
-              {ownedGroups.map((group) => (
-                <li
-                  key={group.id}
-                  className="flex items-center justify-between gap-3 rounded-xl border border-border/60 bg-card px-3 py-2"
-                >
-                  <span className="min-w-0 flex-1 truncate text-sm text-foreground">
-                    {group.name}
-                  </span>
-                  <button
-                    type="button"
-                    className="flex shrink-0 items-center gap-1 font-mono text-xs tracking-[0.12em] text-primary"
-                    onClick={() => copyCode(group.inviteCode)}
-                  >
-                    {group.inviteCode}
-                    <Copy className="h-3.5 w-3.5" />
-                  </button>
-                </li>
-              ))}
-            </ul>
-          )}
-          <DialogFooter>
-            <Button type="button" onClick={() => setFaceOpen(false)}>
-              知道了
-            </Button>
-          </DialogFooter>
+          <form onSubmit={handleFaceJoin} className="space-y-4">
+            <input
+              type="text"
+              inputMode="numeric"
+              pattern="\d*"
+              maxLength={4}
+              autoFocus
+              value={faceCode}
+              onChange={(event) => {
+                const digits = event.target.value.replace(/\D/g, "").slice(0, 4);
+                setFaceCode(digits);
+              }}
+              placeholder="• • • •"
+              aria-label="4 位面对面建群口令"
+              className="w-full border-0 bg-transparent text-center text-5xl font-semibold tracking-[0.45em] text-foreground outline-none placeholder:text-4xl placeholder:tracking-[0.45em] placeholder:text-muted-foreground/40"
+            />
+            <Input
+              value={faceName}
+              onChange={(event) => setFaceName(event.target.value)}
+              placeholder="群名称（选填），例如：周末出游小队"
+              maxLength={24}
+              aria-label="群名称"
+              className="h-10 rounded-xl border-border/70 bg-card text-sm shadow-none"
+            />
+            <DialogFooter className="gap-2 pt-1">
+              <Button
+                type="button"
+                variant="ghost"
+                onClick={() => setFaceOpen(false)}
+              >
+                取消
+              </Button>
+              <Button
+                type="submit"
+                disabled={faceSubmitting || faceCode.length !== 4}
+              >
+                {faceSubmitting ? "进入中" : "进入面对面群"}
+              </Button>
+            </DialogFooter>
+          </form>
         </DialogContent>
       </Dialog>
 

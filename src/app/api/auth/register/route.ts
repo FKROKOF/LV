@@ -9,6 +9,8 @@ const PHONE_RE = /^1[3-9]\d{9}$/;
 const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 const MIN_PASSWORD_LENGTH = 6;
 const MAX_PASSWORD_LENGTH = 64;
+const MIN_ANSWER_LENGTH = 2;
+const MAX_ANSWER_LENGTH = 40;
 
 export async function POST(request: Request) {
   const ip =
@@ -31,12 +33,22 @@ export async function POST(request: Request) {
     account?: unknown;
     password?: unknown;
     nickname?: unknown;
+    securityQuestion?: unknown;
+    securityAnswer?: unknown;
   } | null;
 
   const account = typeof body?.account === "string" ? body.account.trim() : "";
   const password = typeof body?.password === "string" ? body.password : "";
   const nickname =
     typeof body?.nickname === "string" ? body.nickname.trim().slice(0, 20) : "";
+  const securityQuestion =
+    typeof body?.securityQuestion === "string"
+      ? body.securityQuestion.trim().slice(0, 60)
+      : "";
+  const securityAnswer =
+    typeof body?.securityAnswer === "string"
+      ? body.securityAnswer.trim().slice(0, MAX_ANSWER_LENGTH)
+      : "";
 
   if (!account) {
     return NextResponse.json({ error: "请输入手机号或邮箱" }, { status: 400 });
@@ -64,6 +76,20 @@ export async function POST(request: Request) {
     );
   }
 
+  // 私密问题校验：要么都提供，要么都不提供
+  if ((securityQuestion && !securityAnswer) || (!securityQuestion && securityAnswer)) {
+    return NextResponse.json(
+      { error: "私密问题和答案需要一起设置" },
+      { status: 400 },
+    );
+  }
+  if (securityAnswer && securityAnswer.length < MIN_ANSWER_LENGTH) {
+    return NextResponse.json(
+      { error: `答案至少 ${MIN_ANSWER_LENGTH} 位` },
+      { status: 400 },
+    );
+  }
+
   const normalizedAccount = isEmail ? account.toLowerCase() : account;
   const duplicate = await prisma.user.findFirst({
     where: isPhone
@@ -82,6 +108,9 @@ export async function POST(request: Request) {
 
   try {
     const friendCode = await generateUniqueFriendCode();
+    const securityAnswerHash = securityAnswer
+      ? await bcrypt.hash(securityAnswer.toLowerCase(), 10)
+      : null;
     const user = await prisma.user.create({
       data: {
         phone: isPhone ? normalizedAccount : null,
@@ -89,6 +118,8 @@ export async function POST(request: Request) {
         passwordHash,
         friendCode,
         nickname: nickname || null,
+        securityQuestion: securityQuestion || null,
+        securityAnswerHash,
       },
       select: { id: true },
     });

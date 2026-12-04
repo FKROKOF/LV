@@ -45,6 +45,7 @@ export function FootprintsMoments({
   routes,
   stats,
   progress,
+  visitedRegions = [],
   tickets,
   gallery,
   passport,
@@ -61,6 +62,12 @@ export function FootprintsMoments({
     countries: Tally[];
     years: Tally[];
   };
+  /** 省份+市级打卡明细 [{ name, count, cities: [{ name, count }] }] */
+  visitedRegions?: {
+    name: string;
+    count: number;
+    cities: { name: string; count: number }[];
+  }[];
   tickets: TicketView[];
   gallery: GalleryCheckIn[];
   passport: PassportProfile;
@@ -139,6 +146,11 @@ export function FootprintsMoments({
                 routes={routes}
                 stats={stats}
                 active={view === "map"}
+                visitedProvinces={progress.provinces.map((p) => ({
+                  name: p.label,
+                  count: p.count,
+                }))}
+                visitedRegions={visitedRegions}
               />
             </div>
             <FootprintProgress {...progress} />
