@@ -1,0 +1,537 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+/* 基础主题：暖白底 + 清爽低饱和蓝品牌色
+   四季主题只调整柔和底纹与强调色，品牌主色保持统一的蓝色 */
+@layer base {
+  :root {
+    color-scheme: light;
+    --background: 40 40% 98%;
+    --foreground: 222 26% 17%;
+    --card: 0 0% 100%;
+    --card-foreground: 222 26% 17%;
+    --popover: 0 0% 100%;
+    --popover-foreground: 222 26% 17%;
+    --primary: 212 72% 53%;
+    --primary-foreground: 0 0% 100%;
+    --secondary: 210 55% 96.5%;
+    --secondary-foreground: 222 24% 20%;
+    --muted: 220 28% 96%;
+    --muted-foreground: 220 11% 45%;
+    --accent: 205 75% 95%;
+    --accent-foreground: 214 45% 28%;
+    --destructive: 358 72% 58%;
+    --destructive-foreground: 0 0% 100%;
+    --border: 220 22% 91%;
+    --input: 220 22% 90%;
+    --ring: 212 72% 53%;
+    --radius: 1rem;
+
+    /* 辅助色：薄荷 / 珊瑚 / 暖阳 / 天空 / 蜜桃 / 薰衣草 / 柠黄 */
+    --mint: 162 46% 45%;
+    --coral: 14 82% 64%;
+    --sun: 41 92% 58%;
+    --sky: 199 82% 55%;
+    --peach: 18 90% 78%;
+    --lavender: 262 66% 76%;
+    --lemon: 48 92% 68%;
+
+    /* 柔和阴影与旅行感渐变 */
+    --shadow-card: 0 1px 2px hsl(222 26% 17% / 0.04),
+      0 14px 34px -20px hsl(222 26% 17% / 0.18);
+    --shadow-card-hover: 0 2px 4px hsl(222 26% 17% / 0.05),
+      0 22px 44px -22px hsl(222 26% 17% / 0.24);
+  }
+
+  /* 春：薄荷气息 */
+  [data-theme="spring"] {
+    --secondary: 158 42% 96.5%;
+    --muted: 160 30% 97%;
+    --accent: 158 44% 94%;
+    --accent-foreground: 165 30% 26%;
+  }
+
+  /* 夏：海岸空气感 */
+  [data-theme="summer"] {
+    --secondary: 199 58% 96.5%;
+    --muted: 200 35% 97%;
+    --accent: 198 62% 94%;
+    --accent-foreground: 202 50% 26%;
+  }
+
+  /* 秋：暖阳色调 */
+  [data-theme="autumn"] {
+    --secondary: 33 55% 96.5%;
+    --muted: 32 36% 97%;
+    --accent: 31 62% 94%;
+    --accent-foreground: 24 45% 28%;
+  }
+
+  /* 冬：清透冰蓝 */
+  [data-theme="winter"] {
+    --secondary: 210 50% 97%;
+    --muted: 212 30% 97.5%;
+    --accent: 210 58% 95%;
+    --accent-foreground: 215 45% 28%;
+  }
+}
+
+/* 切换主题时的全局平滑过渡（仅切换瞬间生效） */
+html.theme-transition,
+html.theme-transition *,
+html.theme-transition *::before,
+html.theme-transition *::after {
+  transition:
+    background-color 0.35s ease,
+    border-color 0.35s ease,
+    color 0.35s ease,
+    fill 0.35s ease,
+    stroke 0.35s ease,
+    box-shadow 0.35s ease !important;
+}
+
+@layer base {
+  html {
+    -webkit-tap-highlight-color: transparent;
+  }
+  * {
+    @apply border-border;
+  }
+  body {
+    @apply bg-background text-foreground antialiased;
+    background-image:
+      radial-gradient(
+        920px 420px at 8% -12%,
+        hsl(var(--sky) / 0.09),
+        transparent 62%
+      ),
+      radial-gradient(
+        760px 380px at 96% -6%,
+        hsl(var(--coral) / 0.07),
+        transparent 58%
+      ),
+      radial-gradient(
+        680px 360px at 50% 108%,
+        hsl(var(--mint) / 0.05),
+        transparent 60%
+      );
+    background-repeat: no-repeat;
+    background-attachment: fixed;
+    font-family:
+      "Inter", "PingFang SC", "HarmonyOS Sans SC", "Noto Sans SC",
+      "Microsoft YaHei", system-ui, -apple-system, sans-serif;
+    letter-spacing: 0.005em;
+  }
+  h1,
+  h2,
+  h3 {
+    letter-spacing: -0.015em;
+  }
+}
+
+@layer components {
+  /* 轻量卡片：细边框 + 柔和阴影，可交互时轻微上浮 */
+  .surface-card {
+    @apply rounded-[20px] border border-border/70 bg-card;
+    box-shadow: var(--shadow-card);
+    transition:
+      transform 0.3s ease,
+      box-shadow 0.3s ease,
+      border-color 0.3s ease;
+  }
+
+  .surface-card--interactive:hover {
+    transform: translateY(-2px);
+    border-color: hsl(var(--primary) / 0.28);
+    box-shadow: var(--shadow-card-hover);
+  }
+
+  .surface-card--interactive:active {
+    transform: translateY(0) scale(0.995);
+  }
+
+  /* 胶囊标签 / 筛选器 */
+  .chip {
+    @apply inline-flex items-center gap-1.5 rounded-full border border-border/70
+      bg-card px-3 py-1 text-xs font-medium text-muted-foreground;
+    transition:
+      background-color 0.25s ease,
+      color 0.25s ease,
+      border-color 0.25s ease,
+      transform 0.2s ease;
+  }
+
+  .chip:hover {
+    @apply bg-accent/70 text-accent-foreground;
+    border-color: hsl(var(--primary) / 0.22);
+  }
+
+  .chip:active {
+    transform: scale(0.97);
+  }
+
+  .chip-active {
+    @apply border-transparent bg-primary text-primary-foreground;
+    box-shadow: 0 6px 16px -10px hsl(var(--primary) / 0.9);
+  }
+
+  .chip-active:hover {
+    @apply bg-primary text-primary-foreground;
+    border-color: transparent;
+  }
+
+  /* 状态标签（柔和底色） */
+  .chip-mint {
+    @apply border-transparent bg-[hsl(var(--mint)/0.12)] text-[hsl(var(--mint))];
+  }
+
+  .chip-sky {
+    @apply border-transparent bg-[hsl(var(--sky)/0.12)] text-[hsl(var(--sky))];
+  }
+
+  .chip-sun {
+    @apply border-transparent bg-[hsl(var(--sun)/0.16)] text-[hsl(35_80%_38%)];
+  }
+
+  .chip-coral {
+    @apply border-transparent bg-[hsl(var(--coral)/0.14)] text-[hsl(var(--coral))];
+  }
+
+  /* 轻量图标按钮 */
+  .icon-btn {
+    @apply inline-flex h-9 w-9 items-center justify-center rounded-full
+      text-muted-foreground;
+    transition:
+      background-color 0.25s ease,
+      color 0.25s ease,
+      transform 0.2s ease;
+  }
+
+  .icon-btn:hover {
+    @apply bg-accent text-accent-foreground;
+  }
+
+  .icon-btn:active {
+    transform: scale(0.94);
+  }
+
+  /* 页面标题层级 */
+  .page-title {
+    @apply text-2xl font-semibold tracking-tight text-foreground sm:text-[28px];
+  }
+
+  .section-title {
+    @apply text-sm font-semibold tracking-tight text-foreground;
+  }
+
+  .eyebrow {
+    @apply text-[11px] font-medium uppercase tracking-[0.16em] text-muted-foreground;
+  }
+
+  /* 行程卡片渐变蒙版（低饱和、统一规则） */
+  .trip-gradient-a {
+    background-image: linear-gradient(
+      135deg,
+      hsl(212 70% 96%) 0%,
+      hsl(258 55% 97%) 55%,
+      hsl(199 75% 96%) 100%
+    );
+  }
+
+  .trip-gradient-b {
+    background-image: linear-gradient(
+      135deg,
+      hsl(199 80% 95%) 0%,
+      hsl(190 62% 97%) 60%,
+      hsl(162 46% 96%) 100%
+    );
+  }
+
+  .trip-gradient-c {
+    background-image: linear-gradient(
+      135deg,
+      hsl(16 86% 96%) 0%,
+      hsl(36 92% 97%) 60%,
+      hsl(340 62% 97%) 100%
+    );
+  }
+
+  .trip-gradient-d {
+    background-image: linear-gradient(
+      135deg,
+      hsl(162 46% 95%) 0%,
+      hsl(199 70% 97%) 60%,
+      hsl(212 72% 97%) 100%
+    );
+  }
+
+  /* 列表行 hover */
+  .row-hover {
+    transition: background-color 0.25s ease;
+  }
+
+  .row-hover:hover {
+    background-color: hsl(var(--accent) / 0.55);
+  }
+
+  .btn-press {
+    transition:
+      transform 0.2s ease,
+      background-color 0.25s ease,
+      color 0.25s ease,
+      box-shadow 0.25s ease;
+  }
+
+  .btn-press:active {
+    transform: scale(0.975);
+  }
+}
+
+@layer utilities {
+  .text-balance {
+    text-wrap: balance;
+  }
+}
+
+/* 足迹地图光点 */
+.fp-marker {
+  position: relative;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 18px;
+  height: 18px;
+}
+
+.fp-marker__ring {
+  position: absolute;
+  inset: 0;
+  border-radius: 9999px;
+  background: rgba(245, 197, 107, 0.35);
+  animation: fp-pulse 2.4s ease-out infinite;
+}
+
+.fp-marker__dot {
+  position: relative;
+  width: 9px;
+  height: 9px;
+  border-radius: 9999px;
+  background: #f5c56b;
+  border: 1.5px solid #fff;
+  box-shadow:
+    0 0 6px rgba(245, 197, 107, 0.9),
+    0 0 14px rgba(245, 197, 107, 0.5);
+}
+
+@keyframes fp-pulse {
+  0% {
+    transform: scale(0.6);
+    opacity: 0.9;
+  }
+  70% {
+    transform: scale(2.2);
+    opacity: 0;
+  }
+  100% {
+    transform: scale(2.2);
+    opacity: 0;
+  }
+}
+
+/* 地图上的出行方式标记 */
+.fp-transport {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 26px;
+  height: 26px;
+  border-radius: 9999px;
+  background: rgba(11, 18, 32, 0.82);
+  border: 1px solid rgba(255, 255, 255, 0.25);
+  font-size: 13px;
+  line-height: 1;
+  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.35);
+}
+
+/* 足迹底部抽屉 */
+.fp-sheet {
+  animation: fp-sheet-up 0.28s cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+@keyframes fp-sheet-up {
+  from {
+    transform: translateY(24px);
+    opacity: 0;
+  }
+  to {
+    transform: translateY(0);
+    opacity: 1;
+  }
+}
+
+
+/* 足迹地图自定义 Marker（金色光晕打卡点） */
+.fp-marker {
+  position: relative;
+  display: flex;
+  width: 18px;
+  height: 18px;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+}
+
+.fp-marker__ring {
+  position: absolute;
+  inset: 0;
+  border-radius: 9999px;
+  background: rgba(245, 197, 107, 0.35);
+  animation: fp-pulse 2.4s ease-out infinite;
+}
+
+.fp-marker__dot {
+  position: relative;
+  width: 9px;
+  height: 9px;
+  border-radius: 9999px;
+  background: #f5c56b;
+  border: 1.5px solid #ffffff;
+  box-shadow: 0 0 8px 2px rgba(245, 197, 107, 0.75);
+}
+
+@keyframes fp-pulse {
+  0% {
+    transform: scale(0.45);
+    opacity: 0.9;
+  }
+  70% {
+    transform: scale(1.9);
+    opacity: 0;
+  }
+  100% {
+    transform: scale(1.9);
+    opacity: 0;
+  }
+}
+
+/* 渐变细边框：地图等深色容器的外层描边，不改变内部布局 */
+.gradient-frame {
+  position: relative;
+}
+
+.gradient-frame::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  padding: 1px;
+  background: linear-gradient(
+    140deg,
+    hsl(var(--sky) / 0.55) 0%,
+    hsl(var(--lavender) / 0.45) 42%,
+    hsl(var(--coral) / 0.5) 100%
+  );
+  -webkit-mask:
+    linear-gradient(#000 0 0) content-box,
+    linear-gradient(#000 0 0);
+  -webkit-mask-composite: xor;
+  mask:
+    linear-gradient(#000 0 0) content-box,
+    linear-gradient(#000 0 0);
+  mask-composite: exclude;
+  pointer-events: none;
+}
+
+/* 珊瑚橙渐变按钮（保存 / 主行动） */
+.btn-coral {
+  background-image: linear-gradient(
+    135deg,
+    hsl(var(--coral)) 0%,
+    hsl(20 88% 70%) 100%
+  );
+  color: #fff;
+  box-shadow:
+    0 10px 24px -14px hsl(var(--coral) / 0.95),
+    inset 0 1px 0 hsl(0 0% 100% / 0.22);
+  transition:
+    transform 0.25s ease,
+    box-shadow 0.25s ease,
+    filter 0.25s ease;
+}
+
+.btn-coral:hover {
+  filter: saturate(1.06) brightness(1.02);
+  box-shadow:
+    0 14px 30px -14px hsl(var(--coral) / 1);
+  transform: translateY(-1px);
+}
+
+.btn-coral:active {
+  transform: translateY(0) scale(0.985);
+}
+
+/* 城市票根：左右两侧半圆缺口（缺口位置由 --ticket-notch-top 控制） */
+.ticket-notch {
+  -webkit-mask-image: radial-gradient(
+      circle 11px at 0 var(--ticket-notch-top, 204px),
+      transparent 98%,
+      #000 100%
+    ),
+    radial-gradient(
+      circle 11px at 100% var(--ticket-notch-top, 204px),
+      transparent 98%,
+      #000 100%
+    );
+  -webkit-mask-composite: source-in;
+  mask-image: radial-gradient(
+      circle 11px at 0 var(--ticket-notch-top, 204px),
+      transparent 98%,
+      #000 100%
+    ),
+    radial-gradient(
+      circle 11px at 100% var(--ticket-notch-top, 204px),
+      transparent 98%,
+      #000 100%
+    );
+  mask-composite: intersect;
+}
+
+/* 复古旅券的旧纸纹理 */
+.ticket-vintage-grain {
+  background-image: repeating-linear-gradient(
+      0deg,
+      rgb(255 255 255 / 0.035) 0 1px,
+      transparent 1px 3px
+    ),
+    repeating-linear-gradient(
+      90deg,
+      rgb(0 0 0 / 0.05) 0 1px,
+      transparent 1px 4px
+    );
+  mix-blend-mode: overlay;
+  opacity: 0.55;
+}
+
+/* 票根横向轮播：隐藏滚动条，保留滚动能力 */
+.ticket-carousel {
+  scrollbar-width: none;
+  -ms-overflow-style: none;
+}
+
+.ticket-carousel::-webkit-scrollbar {
+  display: none;
+}
+
+/* 尊重减少动态效果偏好 */
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.001ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.001ms !important;
+    scroll-behavior: auto !important;
+  }
+}
+
