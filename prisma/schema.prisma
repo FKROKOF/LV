@@ -3,6 +3,9 @@
 
 generator client {
   provider = "prisma-client-js"
+  // 构建环境是 Debian，运行时是 AWS Lambda（rhel），两个引擎都要带上
+  // 否则线上会报 "could not locate the Query Engine for runtime rhel-openssl-3.0.x"
+  binaryTargets = ["native", "rhel-openssl-3.0.x"]
 }
 
 datasource db {
