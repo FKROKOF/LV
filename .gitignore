@@ -27,6 +27,10 @@ yarn-error.log*
 
 # local env files
 .env*.local
+.env.production
+.env*.bak
+.env*.old
+.env*.backup
 
 # vercel
 .vercel
