@@ -21,6 +21,7 @@ import { AvatarPicker } from "@/components/layout/avatar-picker";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
+import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
 import {
   Dialog,
@@ -133,6 +134,13 @@ export function ProfileView({
   const [aboutOpen, setAboutOpen] = useState(false);
   const [logoutOpen, setLogoutOpen] = useState(false);
 
+  const [changePwdOpen, setChangePwdOpen] = useState(false);
+  const [currentPwd, setCurrentPwd] = useState("");
+  const [newPwd, setNewPwd] = useState("");
+  const [confirmPwd, setConfirmPwd] = useState("");
+  const [changingPwd, setChangingPwd] = useState(false);
+  const [changePwdError, setChangePwdError] = useState<string | null>(null);
+
   const displayName = name.trim() || account;
 
   const statItems: {
@@ -194,6 +202,62 @@ export function ProfileView({
       toast.error(error instanceof Error ? error.message : "保存失败，请稍后重试");
     } finally {
       setSaving(false);
+    }
+  }
+
+  function openChangePassword() {
+    setCurrentPwd("");
+    setNewPwd("");
+    setConfirmPwd("");
+    setChangePwdError(null);
+    setSecurityOpen(false);
+    setChangePwdOpen(true);
+  }
+
+  async function handleChangePassword() {
+    if (changingPwd) return;
+    setChangePwdError(null);
+
+    if (!currentPwd || !newPwd || !confirmPwd) {
+      setChangePwdError("请完整填写当前密码、新密码与确认密码");
+      return;
+    }
+    if (newPwd.length < 6) {
+      setChangePwdError("新密码至少 6 位");
+      return;
+    }
+    if (newPwd !== confirmPwd) {
+      setChangePwdError("两次输入的新密码不一致");
+      return;
+    }
+    if (currentPwd === newPwd) {
+      setChangePwdError("新密码不能与当前密码相同");
+      return;
+    }
+
+    setChangingPwd(true);
+    try {
+      const response = await fetch("/api/auth/change-password", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          currentPassword: currentPwd,
+          newPassword: newPwd,
+        }),
+      });
+      const data = (await response.json().catch(() => null)) as
+        | { ok?: boolean; error?: string }
+        | null;
+      if (!response.ok || !data?.ok) {
+        throw new Error(data?.error ?? "修改失败，请稍后重试");
+      }
+
+      toast.success("密码已更新，下次登录请使用新密码");
+      setChangePwdOpen(false);
+    } catch (error) {
+      setChangePwdError(error instanceof Error ? error.message : "修改失败，请稍后重试");
+    } finally {
+      setChangingPwd(false);
     }
   }
 
@@ -368,7 +432,7 @@ export function ProfileView({
         </DialogContent>
       </Dialog>
 
-      {/* 账号与安全（静态预留） */}
+      {/* 账号与安全 */}
       <Dialog open={securityOpen} onOpenChange={setSecurityOpen}>
         <DialogContent className="sm:max-w-md">
           <DialogHeader>
@@ -376,13 +440,103 @@ export function ProfileView({
             <DialogDescription>当前账号：{account}</DialogDescription>
           </DialogHeader>
           <div className="divide-y divide-border/50">
-            <StaticSecurityRow label="修改登录密码" value="定期更新更安心" />
+            <button
+              type="button"
+              onClick={openChangePassword}
+              className="flex w-full items-center justify-between gap-3 py-3.5 text-left transition-colors hover:text-primary"
+            >
+              <span className="text-sm">修改登录密码</span>
+              <span className="flex items-center gap-1.5">
+                <span className="text-xs text-muted-foreground">定期更新更安心</span>
+                <ChevronRight className="h-4 w-4 text-muted-foreground/60" />
+              </span>
+            </button>
             <StaticSecurityRow label="绑定邮箱" value={account.includes("@") ? account : "未绑定"} />
             <StaticSecurityRow label="绑定手机号" value={account.includes("@") ? "未绑定" : account} />
           </div>
-          <p className="text-[11px] leading-relaxed text-muted-foreground/80">
-            账号安全能力正在打磨中，后续版本会开放密码修改与第三方账号绑定。
-          </p>
+        </DialogContent>
+      </Dialog>
+
+      {/* 修改登录密码 */}
+      <Dialog open={changePwdOpen} onOpenChange={(open) => !changingPwd && setChangePwdOpen(open)}>
+        <DialogContent className="sm:max-w-md">
+          <DialogHeader>
+            <DialogTitle>修改登录密码</DialogTitle>
+            <DialogDescription>为了账号安全，请先输入当前密码，再设置新密码。</DialogDescription>
+          </DialogHeader>
+
+          <div className="space-y-4">
+            <div className="space-y-1.5">
+              <Label htmlFor="current-password">当前密码</Label>
+              <Input
+                id="current-password"
+                type="password"
+                autoComplete="current-password"
+                placeholder="请输入当前密码"
+                value={currentPwd}
+                onChange={(event) => setCurrentPwd(event.target.value)}
+                disabled={changingPwd}
+                className="h-11 rounded-xl"
+              />
+            </div>
+            <div className="space-y-1.5">
+              <Label htmlFor="new-password">新密码</Label>
+              <Input
+                id="new-password"
+                type="password"
+                autoComplete="new-password"
+                placeholder="至少 6 位"
+                value={newPwd}
+                onChange={(event) => setNewPwd(event.target.value)}
+                disabled={changingPwd}
+                className="h-11 rounded-xl"
+              />
+            </div>
+            <div className="space-y-1.5">
+              <Label htmlFor="confirm-password">确认新密码</Label>
+              <Input
+                id="confirm-password"
+                type="password"
+                autoComplete="new-password"
+                placeholder="再次输入新密码"
+                value={confirmPwd}
+                onChange={(event) => setConfirmPwd(event.target.value)}
+                disabled={changingPwd}
+                className="h-11 rounded-xl"
+              />
+            </div>
+
+            {changePwdError ? (
+              <p className="rounded-lg bg-destructive/10 px-3 py-2 text-sm text-destructive">
+                {changePwdError}
+              </p>
+            ) : null}
+          </div>
+
+          <DialogFooter className="gap-2">
+            <Button
+              type="button"
+              variant="ghost"
+              onClick={() => setChangePwdOpen(false)}
+              disabled={changingPwd}
+            >
+              取消
+            </Button>
+            <Button
+              type="button"
+              onClick={() => void handleChangePassword()}
+              disabled={changingPwd}
+            >
+              {changingPwd ? (
+                <>
+                  <Loader2 className="h-4 w-4 animate-spin" />
+                  正在保存…
+                </>
+              ) : (
+                "确认修改"
+              )}
+            </Button>
+          </DialogFooter>
         </DialogContent>
       </Dialog>
 

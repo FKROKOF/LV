@@ -27,6 +27,9 @@ model User {
   theme        String   @default("spring") // spring | summer | autumn | winter
   viewMode     String   @default("footprint") // footprint | pages
   preferences  String   @default("[]") // JSON 数组字符串，如 ["nature","food"]
+  // 密码找回私密问题（注册时可选设置）
+  securityQuestion  String?
+  securityAnswerHash String?
   createdAt    DateTime @default(now())
 
   trips       Trip[]
@@ -39,6 +42,8 @@ model User {
   receivedFriendships Friendship[]  @relation("FriendshipReceiver")
   sentMessages        Message[]     @relation("MessageSender")
   receivedMessages    Message[]     @relation("MessageReceiver")
+  sentGroupMessages   GroupMessage[]
+  paidGroupExpenses   GroupExpense[]
 }
 
 model Trip {
@@ -248,18 +253,23 @@ model Friendship {
 
 // 多人行程群
 model TripGroup {
-  id         String   @id @default(cuid())
-  name       String
-  ownerId    String
-  inviteCode String   @unique // 入群口令，形如 ZY-XXXXXX
-  tripId     String? // 可关联到具体行程
-  createdAt  DateTime @default(now())
+  id             String   @id @default(cuid())
+  name           String
+  ownerId        String
+  inviteCode     String   @unique // 入群口令，形如 ZY-XXXXXX
+  tripId         String?  // 可关联到具体行程
+  passcode       String?  // 4 位面对面建群口令
+  passcodeExpiresAt DateTime? // 口令过期时间（创建后 30 分钟）
+  createdAt      DateTime @default(now())
 
   owner   User          @relation("TripGroupOwner", fields: [ownerId], references: [id], onDelete: Cascade)
   trip    Trip?         @relation(fields: [tripId], references: [id], onDelete: SetNull)
   members GroupMember[]
+  messages GroupMessage[]
+  expenses GroupExpense[]
 
   @@index([ownerId])
+  @@index([passcode])
 }
 
 // 群成员
@@ -275,6 +285,42 @@ model GroupMember {
 
   @@unique([groupId, userId])
   @@index([userId, joinedAt])
+}
+
+// 群内消息：文本 / 图片 / 系统提示 / 行程分享
+// SQLite 不支持 enum / Json，type / content 按 String 存储
+model GroupMessage {
+  id        String   @id @default(cuid())
+  groupId   String
+  senderId  String?  // null 代表系统消息
+  type      String   @default("text") // text | image | trip_share | system
+  content   String   @default("") // 文本或 JSON 字符串（图片 / trip_share）
+  createdAt DateTime @default(now())
+
+  group  TripGroup @relation(fields: [groupId], references: [id], onDelete: Cascade)
+  sender User?     @relation(fields: [senderId], references: [id], onDelete: SetNull)
+
+  @@index([groupId, createdAt])
+  @@index([senderId])
+}
+
+// 群内 AA 记账
+// splitMembers 在 SQLite 不支持 String[]，存 JSON 数组字符串
+model GroupExpense {
+  id           String   @id @default(cuid())
+  groupId      String
+  payerId      String
+  amount       Float
+  category     String   @default("") // 餐饮 / 交通 / 住宿 …
+  description  String   @default("")
+  date         DateTime
+  splitMembers String   @default("[]") // JSON 数组字符串，成员 userId 列表
+  createdAt    DateTime @default(now())
+
+  group TripGroup @relation(fields: [groupId], references: [id], onDelete: Cascade)
+  payer User      @relation(fields: [payerId], references: [id], onDelete: Cascade)
+
+  @@index([groupId, date])
 }
 
 // 站内消息：好友申请 / 群邀请 / 攻略分享

@@ -209,6 +209,30 @@ export default async function FootprintsPage({
     .reduce((sum, trip) => sum + trip.distance, 0);
 
   const provinces = tally(checkIns.map((item) => item.province || "未标注省份"));
+
+  // 按省份聚合市级打卡明细（传递给 ECharts 点亮地图做市级下钻用）
+  const cityTallyByProvince = new Map<string, Map<string, number>>();
+  for (const item of checkIns) {
+    const prov = item.province?.trim();
+    const city = item.city?.trim();
+    if (!prov || !city) continue;
+    let cityMap = cityTallyByProvince.get(prov);
+    if (!cityMap) {
+      cityMap = new Map();
+      cityTallyByProvince.set(prov, cityMap);
+    }
+    cityMap.set(city, (cityMap.get(city) ?? 0) + 1);
+  }
+  const provincesWithCities = provinces.map((p) => {
+    const cityMap = cityTallyByProvince.get(p.label);
+    const cities = cityMap
+      ? Array.from(cityMap, ([name, count]) => ({ name, count })).sort(
+          (a, b) => b.count - a.count,
+        )
+      : [];
+    return { name: p.label, count: p.count, cities };
+  });
+
   const countries = tally(checkIns.map((item) => item.country || "中国"));
   const years = tally(
     checkIns.map((item) => String(new Date(item.visitDate).getFullYear())),
@@ -390,6 +414,8 @@ export default async function FootprintsPage({
           countries,
           years,
         }}
+        /** 省份+市级打卡明细（用于 ECharts 市级下钻点亮） */
+        visitedRegions={provincesWithCities}
         tickets={tickets}
         gallery={gallery}
         passport={passport}

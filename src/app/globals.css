@@ -75,6 +75,24 @@
     --accent: 210 58% 95%;
     --accent-foreground: 215 45% 28%;
   }
+  .maplibregl-popup-content {
+    @apply bg-transparent! shadow-none! p-0! rounded-none!;
+  }
+  .maplibregl-popup-tip {
+    @apply hidden!;
+  }
+  .maplibregl-ctrl-attrib {
+    @apply bg-background! text-muted-foreground! border-border! rounded-md! border! shadow-sm!;
+  }
+  .maplibregl-ctrl-attrib a {
+    @apply text-muted-foreground!;
+  }
+  .maplibregl-ctrl-attrib a:hover {
+    @apply text-foreground!;
+  }
+  .maplibregl-ctrl-attrib-button {
+    @apply bg-transparent! dark:invert;
+  }
 }
 
 /* 切换主题时的全局平滑过渡（仅切换瞬间生效） */
@@ -370,7 +388,6 @@ html.theme-transition *::after {
   }
 }
 
-
 /* 足迹地图自定义 Marker（金色光晕打卡点） */
 .fp-marker {
   position: relative;
@@ -534,4 +551,3 @@ html.theme-transition *::after {
     scroll-behavior: auto !important;
   }
 }
-

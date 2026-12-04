@@ -11,6 +11,14 @@ import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+} from "@/components/ui/dialog";
 
 const DEMO_ACCOUNT = "13800138000";
 const DEMO_PASSWORD = "123456";
@@ -22,6 +30,16 @@ export function LoginForm({ callbackUrl }: { callbackUrl: string }) {
   const [password, setPassword] = useState("");
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
+
+  const [forgotOpen, setForgotOpen] = useState(false);
+  const [forgotStep, setForgotStep] = useState<1 | 2 | 3>(1);
+  const [forgotAccount, setForgotAccount] = useState("");
+  const [forgotQuestion, setForgotQuestion] = useState("");
+  const [forgotAnswer, setForgotAnswer] = useState("");
+  const [forgotNewPwd, setForgotNewPwd] = useState("");
+  const [forgotConfirmPwd, setForgotConfirmPwd] = useState("");
+  const [forgotLoading, setForgotLoading] = useState(false);
+  const [forgotError, setForgotError] = useState<string | null>(null);
 
   async function handleSubmit(event: React.FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -62,7 +80,99 @@ export function LoginForm({ callbackUrl }: { callbackUrl: string }) {
     setError(null);
   }
 
+  function openForgot() {
+    setForgotAccount(account.trim());
+    setForgotStep(1);
+    setForgotQuestion("");
+    setForgotAnswer("");
+    setForgotNewPwd("");
+    setForgotConfirmPwd("");
+    setForgotError(null);
+    setForgotOpen(true);
+  }
+
+  async function handleForgotStep1() {
+    if (!forgotAccount.trim()) {
+      setForgotError("请输入手机号或邮箱");
+      return;
+    }
+    setForgotLoading(true);
+    setForgotError(null);
+    try {
+      const response = await fetch("/api/auth/forgot-password", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ account: forgotAccount.trim() }),
+      });
+      const data = (await response.json().catch(() => null)) as
+        | { question?: string; error?: string }
+        | null;
+      if (!response.ok || !data?.question) {
+        throw new Error(data?.error ?? "请求失败，请稍后重试");
+      }
+      setForgotQuestion(data.question);
+      setForgotStep(2);
+    } catch (error) {
+      setForgotError(error instanceof Error ? error.message : "请求失败");
+    } finally {
+      setForgotLoading(false);
+    }
+  }
+
+  function goForgotStep2() {
+    if (!forgotAnswer.trim()) {
+      setForgotError("请输入私密答案");
+      return;
+    }
+    setForgotError(null);
+    setForgotStep(3);
+  }
+
+  async function handleForgotStep3() {
+    setForgotError(null);
+    if (!forgotNewPwd || !forgotConfirmPwd) {
+      setForgotError("请填写新密码和确认密码");
+      return;
+    }
+    if (forgotNewPwd.length < 6) {
+      setForgotError("新密码至少 6 位");
+      return;
+    }
+    if (forgotNewPwd !== forgotConfirmPwd) {
+      setForgotError("两次输入的新密码不一致");
+      return;
+    }
+
+    setForgotLoading(true);
+    try {
+      const response = await fetch("/api/auth/reset-password", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          account: forgotAccount.trim(),
+          securityAnswer: forgotAnswer.trim(),
+          newPassword: forgotNewPwd,
+        }),
+      });
+      const data = (await response.json().catch(() => null)) as
+        | { ok?: boolean; error?: string }
+        | null;
+      if (!response.ok || !data?.ok) {
+        throw new Error(data?.error ?? "重置失败，请稍后重试");
+      }
+
+      toast.success("密码已重置，请用新密码登录");
+      setForgotOpen(false);
+      setPassword("");
+    } catch (error) {
+      setForgotError(error instanceof Error ? error.message : "重置失败");
+    } finally {
+      setForgotLoading(false);
+    }
+  }
+
   return (
+    <>
     <Card className="w-full max-w-sm border-none shadow-none sm:border sm:shadow-sm">
       <CardHeader className="space-y-1 px-0 sm:px-6">
         <div className="mb-4 flex items-center gap-2 lg:hidden">
@@ -97,7 +207,16 @@ export function LoginForm({ callbackUrl }: { callbackUrl: string }) {
           </div>
 
           <div className="space-y-2">
-            <Label htmlFor="password">密码</Label>
+            <div className="flex items-center justify-between">
+              <Label htmlFor="password">密码</Label>
+              <button
+                type="button"
+                onClick={openForgot}
+                className="text-xs text-muted-foreground hover:text-primary hover:underline"
+              >
+                忘记密码？
+              </button>
+            </div>
             <Input
               id="password"
               name="password"
@@ -156,5 +275,160 @@ export function LoginForm({ callbackUrl }: { callbackUrl: string }) {
         ) : null}
       </CardContent>
     </Card>
+
+    {/* 忘记密码三步找回 */}
+    <Dialog open={forgotOpen} onOpenChange={(open) => !forgotLoading && setForgotOpen(open)}>
+      <DialogContent className="sm:max-w-md">
+        <DialogHeader>
+          <DialogTitle>找回登录密码</DialogTitle>
+          <DialogDescription>
+            {forgotStep === 1 && "请输入注册时使用的手机号或邮箱"}
+            {forgotStep === 2 && `请回答你的私密问题`}
+            {forgotStep === 3 && "设置你的新密码"}
+          </DialogDescription>
+        </DialogHeader>
+
+        {/* Step 1: 输入账号 */}
+        {forgotStep === 1 && (
+          <div className="space-y-4">
+            <div className="space-y-1.5">
+              <Label htmlFor="forgot-account">手机号 / 邮箱</Label>
+              <Input
+                id="forgot-account"
+                value={forgotAccount}
+                onChange={(event) => setForgotAccount(event.target.value)}
+                placeholder="手机号或 you@example.com"
+                disabled={forgotLoading}
+                className="h-11 rounded-xl"
+                autoFocus
+              />
+            </div>
+            {forgotError && (
+              <p className="rounded-lg bg-destructive/10 px-3 py-2 text-sm text-destructive">
+                {forgotError}
+              </p>
+            )}
+          </div>
+        )}
+
+        {/* Step 2: 显示问题 + 输入答案 */}
+        {forgotStep === 2 && (
+          <div className="space-y-4">
+            <div className="rounded-xl bg-muted/50 p-4 text-sm">
+              <p className="text-muted-foreground">你的私密问题</p>
+              <p className="mt-1 font-medium">{forgotQuestion}</p>
+            </div>
+            <div className="space-y-1.5">
+              <Label htmlFor="forgot-answer">私密答案</Label>
+              <Input
+                id="forgot-answer"
+                value={forgotAnswer}
+                onChange={(event) => setForgotAnswer(event.target.value)}
+                placeholder="请输入答案"
+                disabled={forgotLoading}
+                className="h-11 rounded-xl"
+                autoFocus
+              />
+            </div>
+            {forgotError && (
+              <p className="rounded-lg bg-destructive/10 px-3 py-2 text-sm text-destructive">
+                {forgotError}
+              </p>
+            )}
+          </div>
+        )}
+
+        {/* Step 3: 输入新密码 */}
+        {forgotStep === 3 && (
+          <div className="space-y-4">
+            <div className="rounded-xl bg-muted/50 p-4 text-sm">
+              <p className="text-muted-foreground">私密问题</p>
+              <p className="mt-1 font-medium">{forgotQuestion}</p>
+            </div>
+            <div className="space-y-1.5">
+              <Label htmlFor="forgot-new-pwd">新密码</Label>
+              <Input
+                id="forgot-new-pwd"
+                type="password"
+                autoComplete="new-password"
+                value={forgotNewPwd}
+                onChange={(event) => setForgotNewPwd(event.target.value)}
+                placeholder="至少 6 位"
+                disabled={forgotLoading}
+                className="h-11 rounded-xl"
+                autoFocus
+              />
+            </div>
+            <div className="space-y-1.5">
+              <Label htmlFor="forgot-confirm-pwd">确认新密码</Label>
+              <Input
+                id="forgot-confirm-pwd"
+                type="password"
+                autoComplete="new-password"
+                value={forgotConfirmPwd}
+                onChange={(event) => setForgotConfirmPwd(event.target.value)}
+                placeholder="再次输入新密码"
+                disabled={forgotLoading}
+                className="h-11 rounded-xl"
+              />
+            </div>
+            {forgotError && (
+              <p className="rounded-lg bg-destructive/10 px-3 py-2 text-sm text-destructive">
+                {forgotError}
+              </p>
+            )}
+          </div>
+        )}
+
+        <DialogFooter className="gap-2">
+          <Button
+            type="button"
+            variant="ghost"
+            onClick={() => setForgotOpen(false)}
+            disabled={forgotLoading}
+          >
+            取消
+          </Button>
+          {forgotStep === 1 && (
+            <Button type="button" onClick={() => void handleForgotStep1()} disabled={forgotLoading}>
+              {forgotLoading ? <Loader2 className="h-4 w-4 animate-spin" /> : null}
+              下一步
+            </Button>
+          )}
+          {forgotStep === 2 && (
+            <>
+              <Button
+                type="button"
+                variant="ghost"
+                onClick={() => { setForgotError(null); setForgotStep(1); }}
+                disabled={forgotLoading}
+              >
+                上一步
+              </Button>
+              <Button type="button" onClick={goForgotStep2} disabled={forgotLoading}>
+                下一步
+              </Button>
+            </>
+          )}
+          {forgotStep === 3 && (
+            <>
+              <Button
+                type="button"
+                variant="ghost"
+                onClick={() => { setForgotError(null); setForgotStep(2); }}
+                disabled={forgotLoading}
+              >
+                上一步
+              </Button>
+              <Button type="button" onClick={() => void handleForgotStep3()} disabled={forgotLoading}>
+                {forgotLoading ? <Loader2 className="h-4 w-4 animate-spin" /> : null}
+                确认重置
+              </Button>
+            </>
+          )}
+        </DialogFooter>
+      </DialogContent>
+    </Dialog>
+  </>
   );
 }
