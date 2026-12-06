@@ -20,13 +20,23 @@ const LAT_MAX = 53;
 /** 四周留白（百分比），避免节点与照片贴边 */
 const PAD_PCT = 6;
 
-function clamp01(n: number) {
-  return Math.max(0, Math.min(1, n));
+/** 墨卡托纬度（单位：度），保证经纬两个方向的缩放系数一致，不会拉扁 */
+function mercLat(lat: number): number {
+  const clamped = Math.max(-85, Math.min(85, lat)) * (Math.PI / 180);
+  return Math.log(Math.tan(Math.PI / 4 + clamped / 2)) / (Math.PI / 180);
+}
+
+const MERC_MIN = mercLat(LAT_MIN);
+const MERC_MAX = mercLat(LAT_MAX);
+
+function clampRange(n: number, min: number, max: number) {
+  return Math.max(min, Math.min(max, n));
 }
 
 /**
- * 把真实经纬度线性映射成容器内的屏幕坐标。
- * 返回 x/y（像素，供 SVG 连线用）与 xPct/yPct（百分比，供 CSS 定位用）。
+ * 经纬度 → 屏幕坐标（墨卡托等比例投影）。
+ * 经度与纬度共用同一个缩放系数，并按容器等比适配，
+ * 避免原先「横纵各自拉伸」导致中国版图被压扁。
  */
 export function getMapPosition(
   lng: number,
@@ -34,18 +44,25 @@ export function getMapPosition(
   width: number,
   height: number,
 ): { xPct: number; yPct: number; x: number; y: number } {
-  const lngPct = clamp01((lng - LNG_MIN) / (LNG_MAX - LNG_MIN));
-  const latPct = clamp01((lat - LAT_MIN) / (LAT_MAX - LAT_MIN));
+  const pad = (Math.min(width, height) * PAD_PCT) / 100;
+  const availW = Math.max(1, width - pad * 2);
+  const availH = Math.max(1, height - pad * 2);
 
-  // 经度越大越靠右；纬度越大越靠上（y 轴向下）
-  const xPct = PAD_PCT + lngPct * (100 - PAD_PCT * 2);
-  const yPct = PAD_PCT + (1 - latPct) * (100 - PAD_PCT * 2);
+  const k = Math.min(availW / (LNG_MAX - LNG_MIN), availH / (MERC_MAX - MERC_MIN));
+  const offsetX = width / 2 - ((LNG_MIN + LNG_MAX) / 2) * k;
+  const offsetY = height / 2 + ((MERC_MIN + MERC_MAX) / 2) * k;
+
+  const safeLng = clampRange(lng, LNG_MIN, LNG_MAX);
+  const safeLat = clampRange(lat, LAT_MIN, LAT_MAX);
+
+  const x = offsetX + safeLng * k;
+  const y = offsetY - mercLat(safeLat) * k;
 
   return {
-    xPct,
-    yPct,
-    x: (xPct / 100) * width,
-    y: (yPct / 100) * height,
+    x,
+    y,
+    xPct: width > 0 ? (x / width) * 100 : 0,
+    yPct: height > 0 ? (y / height) * 100 : 0,
   };
 }
 
@@ -252,7 +269,7 @@ function PolaroidCard({
       role="button"
       tabIndex={0}
       aria-label={`${city} 的旅行照片`}
-      initial={{ opacity: 0, y: -64 }}
+      initial={{ opacity: 0, y: -48 }}
       animate={{
         opacity: dimmed ? 0.3 : 1,
         y: 0,
@@ -261,14 +278,14 @@ function PolaroidCard({
         filter: dimmed ? "grayscale(1)" : "grayscale(0)",
       }}
       transition={{ type: "spring", stiffness: 260, damping: 20 }}
-      className="cursor-pointer rounded-sm bg-white p-2 pb-6 shadow-[0_10px_22px_rgba(74,52,20,0.28)] outline-none focus-visible:ring-2 focus-visible:ring-red-400"
+      className="cursor-pointer rounded-[3px] bg-white p-1.5 pb-3 shadow-[0_6px_14px_rgba(74,52,20,0.26)] outline-none focus-visible:ring-2 focus-visible:ring-red-400"
     >
       <CheckInPhoto
         photo={photo}
         alt={city}
-        className="h-[90px] w-[90px] object-cover"
+        className="h-[54px] w-[54px] object-cover"
       />
-      <p className="mt-1.5 max-w-[90px] truncate text-center text-[10px] tracking-wide text-stone-600">
+      <p className="mt-1 max-w-[54px] truncate text-center text-[8px] tracking-wide text-stone-600">
         {city}
       </p>
     </motion.div>
