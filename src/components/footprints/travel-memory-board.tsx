@@ -272,6 +272,18 @@ function featureBounds(feature: GeoJsonFeature, project: Projector) {
   return { minX, minY, maxX, maxY };
 }
 
+/** feature 的近似中心点（包围盒中点），用于摆放地名标签 */
+function featureCenter(feature: GeoJsonFeature, project: Projector) {
+  const bounds = featureBounds(feature, project);
+  if (!bounds) return null;
+  return {
+    x: (bounds.minX + bounds.maxX) / 2,
+    y: (bounds.minY + bounds.maxY) / 2,
+    width: bounds.maxX - bounds.minX,
+    height: bounds.maxY - bounds.minY,
+  };
+}
+
 // ============================================================
 // 拍立得卡片（尺寸缩小）
 // ============================================================
@@ -680,6 +692,25 @@ export function TravelMemoryBoard({
   // 照片随地图缩放，但用 sqrt 缓冲，避免深度下钻时照片过大
   const photoCompensation = 1 / Math.sqrt(view.scale);
 
+  // 地名标签：随缩放下钻逐步显示；字号按 1/scale 补偿，保持屏幕上大小稳定
+  const mapLabels = (geo?.features ?? []).flatMap((feature) => {
+    const name = feature.properties?.name;
+    const center = featureCenter(feature, project);
+    if (!name || !center) return [];
+    const screenW = center.width * view.scale;
+    const screenH = center.height * view.scale;
+    // 太小的区域先不显示名称，放大后自然出现，避免全国视图标签堆叠
+    if (screenW < 26 || screenH < 14) return [];
+    return [
+      {
+        key: String(feature.properties?.adcode ?? name),
+        name,
+        x: center.x,
+        y: center.y,
+      },
+    ];
+  });
+
   return (
     <div className="overflow-hidden rounded-2xl border border-border/60 shadow-sm">
       {/* 顶部信息条 */}
@@ -776,6 +807,28 @@ export function TravelMemoryBoard({
                     />
                   )
                   : null}
+
+              {/* 地名标签（不参与交互，避免遮挡下钻点击） */}
+              <g className="pointer-events-none select-none" aria-hidden="true">
+                {mapLabels.map((label) => (
+                  <text
+                    key={label.key}
+                    x={label.x}
+                    y={label.y}
+                    textAnchor="middle"
+                    dominantBaseline="middle"
+                    fontSize={10 / view.scale}
+                    fill="#8a6d3b"
+                    fillOpacity={0.9}
+                    stroke="#F5EEDB"
+                    strokeWidth={2.6 / view.scale}
+                    strokeLinejoin="round"
+                    style={{ fontWeight: 500, letterSpacing: "0.04em", paintOrder: "stroke" }}
+                  >
+                    {label.name}
+                  </text>
+                ))}
+              </g>
             </svg>
 
             {/* 毛线连线 */}
