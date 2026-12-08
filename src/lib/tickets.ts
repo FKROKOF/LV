@@ -14,6 +14,8 @@ export type TicketCheckInInput = {
   lat: number | null;
   lng: number | null;
   visitDate: Date;
+  /** CheckIn.photos 里直接保存的照片（URL / base64），与 photoMetadata 可能重叠 */
+  photos?: string | null;
   photoMetadata: { localDbKey: string }[];
   trip?: { destination: string | null } | null;
 };
@@ -42,6 +44,19 @@ export type CityTicketSummary = {
 export function normalizeCityName(value?: string | null) {
   const trimmed = value?.trim();
   return trimmed ? trimmed : null;
+}
+
+/** 解析 CheckIn.photos 的 JSON 字符串；格式异常时按空数组处理 */
+function parseCheckInPhotos(raw?: string | null): string[] {
+  if (!raw) return [];
+  try {
+    const parsed = JSON.parse(raw);
+    return Array.isArray(parsed)
+      ? parsed.filter((item): item is string => typeof item === "string")
+      : [];
+  } catch {
+    return [];
+  }
 }
 
 /** 城市名优先级：CheckIn.city → 行程目的地 → 省份 → 未归类 */
@@ -122,7 +137,12 @@ export function buildCityTickets(
   for (const checkIn of checkIns) {
     const cityName = resolveCityName(checkIn);
     const visited = new Date(checkIn.visitDate).getTime();
-    const photoKeys = checkIn.photoMetadata.map((photo) => photo.localDbKey);
+    const photoKeys = Array.from(
+      new Set([
+        ...checkIn.photoMetadata.map((photo) => photo.localDbKey),
+        ...parseCheckInPhotos(checkIn.photos),
+      ]),
+    );
     const point =
       checkIn.lat !== null &&
       checkIn.lng !== null &&

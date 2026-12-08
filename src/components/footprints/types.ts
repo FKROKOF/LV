@@ -3,6 +3,8 @@ export type FootprintPlace = {
   name: string;
   lat: number;
   lng: number;
+  /** 所属城市；同一城市的地点共用一根图钉（锚点），照片围绕锚点散落 */
+  city?: string | null;
   tripId: string;
   tripTitle: string;
   transportMode: string;

@@ -135,6 +135,5 @@ npm run dev             # 访问 http://localhost:3000
 
 **感谢每一位点开这个项目的人。**
 
-本项目为 **华为云码道 × AtomGit 开源挑战赛** 参赛作品，欢迎 Star、Issue 与 Pull Request。
 
 </div>

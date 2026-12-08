@@ -25,6 +25,10 @@ export function TicketCarousel({
   const scrollerRef = useRef<HTMLDivElement>(null);
   const initialAppliedRef = useRef(false);
   const [activeIndex, setActiveIndex] = useState(0);
+  /** 滑动过程中临时去掉卡片投影，避免每帧重新栅格化大范围 blur 造成掉帧 */
+  const [scrolling, setScrolling] = useState(false);
+  const scrollingRef = useRef(false);
+  const scrollEndTimer = useRef<number | null>(null);
   const signature = tickets.map((ticket) => ticket.id).join("|");
 
   const scrollToIndex = useCallback((index: number) => {
@@ -38,6 +42,7 @@ export function TicketCarousel({
   }, []);
 
   // 搜索 / 筛选变化后回到第一张；首次挂载时优先定位到 initialId
+  // 注意：只跟随列表签名变化。activeId 由滚动回写，若跟着它重跑会把滚动位置重置回第一张
   useEffect(() => {
     if (!initialAppliedRef.current) {
       initialAppliedRef.current = true;
@@ -52,7 +57,8 @@ export function TicketCarousel({
     }
     setActiveIndex(0);
     scrollerRef.current?.scrollTo({ left: 0 });
-  }, [signature, initialId, tickets, scrollToIndex]);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [signature]);
 
   useEffect(() => {
     const scroller = scrollerRef.current;
@@ -79,6 +85,15 @@ export function TicketCarousel({
     };
 
     const onScroll = () => {
+      if (!scrollingRef.current) {
+        scrollingRef.current = true;
+        setScrolling(true);
+      }
+      if (scrollEndTimer.current) window.clearTimeout(scrollEndTimer.current);
+      scrollEndTimer.current = window.setTimeout(() => {
+        scrollingRef.current = false;
+        setScrolling(false);
+      }, 140);
       if (!frame) frame = window.requestAnimationFrame(update);
     };
 
@@ -90,6 +105,7 @@ export function TicketCarousel({
       scroller.removeEventListener("scroll", onScroll);
       window.removeEventListener("resize", onScroll);
       if (frame) window.cancelAnimationFrame(frame);
+      if (scrollEndTimer.current) window.clearTimeout(scrollEndTimer.current);
     };
   }, [signature]);
 
@@ -115,14 +131,14 @@ export function TicketCarousel({
               aria-label={`查看 ${ticket.cityName} 的票根`}
               aria-current={active}
               className={cn(
-                "w-[78vw] max-w-[340px] shrink-0 snap-center text-left transition-all duration-300 ease-out",
+                "w-[78vw] max-w-[340px] shrink-0 snap-center text-left transition-[transform,opacity] duration-300 ease-out will-change-transform",
                 active
                   ? "scale-100 opacity-100"
                   : "scale-[0.92] opacity-55 hover:opacity-80",
               )}
             >
               <div ref={(node) => onCardMount?.(ticket.id, node)}>
-                <CityTicketCard ticket={ticket} />
+                <CityTicketCard ticket={ticket} flat={scrolling} />
               </div>
             </button>
           );
