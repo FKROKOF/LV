@@ -32,15 +32,26 @@ function resolveSiteUrl(requestUrl: string): string {
   return new URL(requestUrl).origin;
 }
 
-function isNetlifyRuntime(): boolean {
-  return process.env.NETLIFY === "true";
+/**
+ * 是否跑在 Netlify 函数运行时。
+ *
+ * 原先只判断 `process.env.NETLIFY === "true"`，但该变量只在构建阶段
+ * 可靠，函数运行时并不保证存在——线上实测因此走进同步分支，7 天
+ * 行程依旧在 30 秒被掐断。这里改用平台必然注入的几个信号兜底。
+ */
+function isServerlessRuntime(): boolean {
+  return (
+    process.env.NETLIFY === "true" ||
+    Boolean(process.env.SITE_ID) ||
+    Boolean(process.env.LAMBDA_TASK_ROOT) ||
+    Boolean(process.env.AWS_LAMBDA_FUNCTION_NAME)
+  );
 }
 
-async function triggerBackgroundGeneration(
-  requestUrl: string,
+async function postJob(
+  url: string,
   job: ReturnType<typeof createGenerateJob>,
 ): Promise<boolean> {
-  const url = `${resolveSiteUrl(requestUrl)}${BACKGROUND_PATH}`;
   try {
     const response = await fetch(url, {
       method: "POST",
@@ -52,14 +63,32 @@ async function triggerBackgroundGeneration(
     if (response.ok) return true;
     console.error(
       "[trips/generate] 后台函数拒绝请求",
+      url,
       response.status,
       (await response.text().catch(() => "")).slice(0, 200),
     );
     return false;
   } catch (error) {
-    console.error("[trips/generate] 后台函数触发失败", error);
+    console.error("[trips/generate] 后台函数触发失败", url, error);
     return false;
   }
+}
+
+async function triggerBackgroundGeneration(
+  requestUrl: string,
+  job: ReturnType<typeof createGenerateJob>,
+): Promise<boolean> {
+  const origin = new URL(requestUrl).origin;
+  const configured = resolveSiteUrl(requestUrl);
+  const candidates =
+    configured === origin
+      ? [`${origin}${BACKGROUND_PATH}`]
+      : [`${configured}${BACKGROUND_PATH}`, `${origin}${BACKGROUND_PATH}`];
+
+  for (const url of candidates) {
+    if (await postJob(url, job)) return true;
+  }
+  return false;
 }
 
 export async function POST(request: Request) {
@@ -118,7 +147,7 @@ export async function POST(request: Request) {
     });
     tripId = trip.id;
 
-    if (isNetlifyRuntime()) {
+    if (isServerlessRuntime()) {
       const job = createGenerateJob(trip.id, session.user.id, input);
       const triggered = await triggerBackgroundGeneration(request.url, job);
       if (triggered) {
@@ -128,7 +157,23 @@ export async function POST(request: Request) {
           mode: "background",
         });
       }
-      // 触发失败时继续走同步路径，避免用户白等
+      // 触发失败：短行程同步兜底还可能落在 30 秒内，长行程必然超时，
+      // 与其让用户白等 30 秒再看平台报错，不如立刻给出可重试的提示。
+      if (input.days > 3) {
+        await prisma.trip
+          .deleteMany({
+            where: {
+              id: trip.id,
+              userId: session.user.id,
+              status: "generating",
+            },
+          })
+          .catch(() => undefined);
+        return NextResponse.json(
+          { error: "生成服务暂时不可用，请稍后重试" },
+          { status: 503 },
+        );
+      }
       console.warn(
         "[trips/generate] 后台触发失败，降级为同步生成 trip=",
         trip.id,
