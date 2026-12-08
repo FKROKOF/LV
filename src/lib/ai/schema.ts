@@ -104,6 +104,20 @@ export const TRIP_PLAN_JSON_SCHEMA = {
   },
 } as const;
 
+/** 单方案版 Schema：只要求 1 个方案对象，variantLabel 锁定为指定值 */
+export function buildVariantJsonSchema(label: VariantLabel) {
+  return {
+    type: "object",
+    additionalProperties: false,
+    required: ["variantLabel", "summary", "days"],
+    properties: {
+      variantLabel: { type: "string", enum: [label] },
+      summary: { type: "string" },
+      days: TRIP_PLAN_JSON_SCHEMA.properties.variants.items.properties.days,
+    },
+  };
+}
+
 const VARIANT_LABELS: VariantLabel[] = ["A", "B", "C"];
 
 function isRecord(value: unknown): value is Record<string, unknown> {
@@ -190,28 +204,28 @@ function normalizeDay(raw: unknown, index: number): DayPlan {
 
 function normalizeVariant(
   raw: unknown,
-  index: number,
+  label: VariantLabel,
   expectedDays: number,
 ): TripVariant {
   if (!isRecord(raw)) {
-    throw new AiError(`方案 ${VARIANT_LABELS[index]} 结构不正确`, "format");
+    throw new AiError(`方案 ${label} 结构不正确`, "format");
   }
 
   const summary = readString(raw.summary);
   if (summary.length < 8) {
-    throw new AiError(`方案 ${VARIANT_LABELS[index]} 缺少方案说明`, "format");
+    throw new AiError(`方案 ${label} 缺少方案说明`, "format");
   }
 
   const rawDays = Array.isArray(raw.days) ? raw.days : [];
   if (rawDays.length !== expectedDays) {
     throw new AiError(
-      `方案 ${VARIANT_LABELS[index]} 返回 ${rawDays.length} 天，与请求的 ${expectedDays} 天不一致`,
+      `方案 ${label} 返回 ${rawDays.length} 天，与请求的 ${expectedDays} 天不一致`,
       "format",
     );
   }
 
   return {
-    variantLabel: VARIANT_LABELS[index],
+    variantLabel: label,
     summary,
     days: rawDays.map((day, dayIndex) => normalizeDay(day, dayIndex)),
   };
@@ -243,5 +257,38 @@ export function parseTripPlanContent(
 
   return list
     .slice(0, 3)
-    .map((variant, index) => normalizeVariant(variant, index, expectedDays));
+    .map((variant, index) =>
+      normalizeVariant(variant, VARIANT_LABELS[index], expectedDays),
+    );
+}
+
+/**
+ * 解析「单方案」返回内容。
+ * 兼容三种形态：裸方案对象、{ variants: [方案] }、[方案]。
+ */
+export function parseTripVariantContent(
+  content: string,
+  expectedDays: number,
+  label: VariantLabel,
+): TripVariant {
+  const jsonText = extractJsonBlock(content);
+
+  let payload: unknown;
+  try {
+    payload = JSON.parse(jsonText);
+  } catch {
+    throw new AiError("AI 返回的内容不是合法 JSON", "format");
+  }
+
+  const candidate = Array.isArray(payload)
+    ? payload[0]
+    : isRecord(payload) && Array.isArray(payload.variants)
+      ? payload.variants[0]
+      : payload;
+
+  if (!candidate) {
+    throw new AiError(`AI 未返回方案 ${label} 的内容`, "format");
+  }
+
+  return normalizeVariant(candidate, label, expectedDays);
 }

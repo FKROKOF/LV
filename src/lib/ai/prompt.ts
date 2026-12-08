@@ -13,6 +13,7 @@ import {
   type TransportPreference,
   type TravelPace,
 } from "@/lib/constants";
+import { type VariantLabel } from "@/lib/ai/schema";
 
 export type GenerateInput = {
   origin?: string;
@@ -43,30 +44,94 @@ export type GenerateInput = {
   transportPreference?: TransportPreference;
 };
 
-export const SYSTEM_PROMPT = `你是一位资深旅行规划师，行程要现实、节奏合理，避免同一天跨区域折返。
+const ROLE_PROMPT = `你是一位资深旅行规划师，行程要现实、节奏合理，避免同一天跨区域折返。
 所有可定位的地点（景点、餐厅、交通枢纽）必须给出完整名称，后续会用于地图搜索。
 每天必须包含早餐/午餐/晚餐建议和至少一种交通方式说明。
-返回严格 JSON，不要 Markdown 代码块，不要额外解释文字。
+返回严格 JSON，不要 Markdown 代码块，不要额外解释文字。`;
+
+const SUMMARY_RULE = `每个方案的 summary 用 1-2 句话说明差异点，并以「适合：」结尾，说明目标人群，例如「适合：初次到访、想覆盖核心景点的旅行者」。`;
+
+const DETAIL_RULE = `time 使用 24 小时制 HH:mm；placeCategory 只能是 ${PLACE_CATEGORIES.join(" / ")}；notes 写实用提示（预约、营业时间、预算、排队情况等）。notes 与 transportHint 各控制在 25 字以内，summary 不超过 40 字，不要输出任何多余文字，避免内容过长被截断。
+   住宿：除最后一天返程外，每天必须安排 1 个 placeCategory 为 hotel 的住宿节点（通常在晚餐后），placeName 写具体酒店或住宿区域名称；若用户提出住宿位置要求，必须选择符合该位置的酒店并在 notes 中说明理由。`;
+
+const BUDGET_RULE = `预算档位为 economy（经济）/ comfort（舒适）/ luxury（高端），住宿、餐饮与交通建议必须与预算匹配。`;
+
+const DAYS_RULE = `days 数组长度必须等于用户指定的天数，dayIndex 从 1 连续递增；每天安排 ${DEFAULT_TIME_BLOCK_SUGGESTION.min}-${DEFAULT_TIME_BLOCK_SUGGESTION.max} 个 time block，必须包含早餐、午餐、晚餐；任何节奏下均不得超过 ${MAX_TIME_BLOCKS_PER_DAY} 个。`;
+
+const CUSTOM_RULE = `
+
+用户的特殊要求属于硬性约束，优先级高于「经典 / 深度 / 轻松」等风格偏好。住宿、景点、餐饮与每日节奏都必须体现这些要求；若用户点名的景点、酒店或餐厅真实存在，必须安排进行程。`;
+
+/** 三套方案的差异化定位，generate.ts 按此并发各生成一套 */
+export const VARIANT_STYLES: VariantStyle[] = [
+  {
+    label: "A",
+    name: "经典必游",
+    brief: "覆盖核心地标，动线顺畅",
+  },
+  {
+    label: "B",
+    name: "深度人文",
+    brief: "老街、博物馆、手作体验，节奏舒缓",
+  },
+  {
+    label: "C",
+    name: "轻松度假",
+    brief: "自然风光、亲子友好，强度最低",
+  },
+];
+
+export type VariantStyle = {
+  label: VariantLabel;
+  name: string;
+  brief: string;
+};
+
+export const SYSTEM_PROMPT = `${ROLE_PROMPT}
 
 额外要求：
 1. 必须输出 A / B / C 三个差异化方案：A 经典必游（覆盖核心地标，动线顺畅）、B 深度人文（老街、博物馆、手作体验，节奏舒缓）、C 轻松度假（自然风光、亲子友好，强度最低）。三个方案的景点组合与每日主题必须明显不同，不能只改标题。
-2. 每个方案的 summary 用 1-2 句话说明差异点，并以「适合：」结尾，说明目标人群，例如「适合：初次到访、想覆盖核心景点的旅行者」。
-3. time 使用 24 小时制 HH:mm；placeCategory 只能是 ${PLACE_CATEGORIES.join(" / ")}；notes 写实用提示（预约、营业时间、预算、排队情况等）。notes 与 transportHint 各控制在 25 字以内，summary 不超过 40 字，不要输出任何多余文字，避免内容过长被截断。
-   住宿：除最后一天返程外，每天必须安排 1 个 placeCategory 为 hotel 的住宿节点（通常在晚餐后），placeName 写具体酒店或住宿区域名称；若用户提出住宿位置要求，必须选择符合该位置的酒店并在 notes 中说明理由。
-4. 预算档位为 economy（经济）/ comfort（舒适）/ luxury（高端），住宿、餐饮与交通建议必须与预算匹配。
-5. days 数组长度必须等于用户指定的天数，dayIndex 从 1 连续递增；每天安排 ${DEFAULT_TIME_BLOCK_SUGGESTION.min}-${DEFAULT_TIME_BLOCK_SUGGESTION.max} 个 time block，必须包含早餐、午餐、晚餐；任何节奏下均不得超过 ${MAX_TIME_BLOCKS_PER_DAY} 个。
+2. ${SUMMARY_RULE}
+3. ${DETAIL_RULE}
+4. ${BUDGET_RULE}
+5. ${DAYS_RULE}
 6. 输出 JSON 的字段必须严格为：{"variants":[{"variantLabel":"A","summary":"…","days":[{"dayIndex":1,"theme":"…","timeBlocks":[{"time":"08:30","activity":"…","placeName":"…","placeCategory":"attraction","transportHint":"…","notes":"…"}]}]}]}，variants 必须包含 A/B/C 三项，不得改名或省略字段。`;
 
 export function buildSystemPrompt(input: GenerateInput): string {
   const custom = input.customRequirements?.trim();
   if (!custom) return SYSTEM_PROMPT;
 
-  return `${SYSTEM_PROMPT}
-
-用户的特殊要求属于硬性约束，优先级高于「经典 / 深度 / 轻松」等风格偏好。住宿、景点、餐饮与每日节奏都必须体现这些要求；若用户点名的景点、酒店或餐厅真实存在，必须安排进行程。`;
+  return `${SYSTEM_PROMPT}${CUSTOM_RULE}`;
 }
 
-export function buildUserPrompt(input: GenerateInput): string {
+/**
+ * 单方案版系统提示：只要求生成 VARIANT_STYLES 中指定的一套。
+ * 用于把「一次吐三套」拆成「三个并发请求各吐一套」，降低单次输出的时长与体积。
+ */
+export function buildVariantSystemPrompt(
+  input: GenerateInput,
+  style: VariantStyle,
+): string {
+  const prompt = `${ROLE_PROMPT}
+
+额外要求：
+1. 只输出【方案 ${style.label}：${style.name}】这一套行程：${style.brief}。variantLabel 必须为 "${style.label}"，不要输出其它方案的任何内容。
+2. ${SUMMARY_RULE}
+3. ${DETAIL_RULE}
+4. ${BUDGET_RULE}
+5. ${DAYS_RULE}
+6. 输出 JSON 的字段必须严格为：{"variantLabel":"${style.label}","summary":"…","days":[{"dayIndex":1,"theme":"…","timeBlocks":[{"time":"08:30","activity":"…","placeName":"…","placeCategory":"attraction","transportHint":"…","notes":"…"}]}]}，只输出这一个对象，不要包一层 variants 数组。`;
+
+  return input.customRequirements?.trim()
+    ? `${prompt}${CUSTOM_RULE}`
+    : prompt;
+}
+
+export function buildUserPrompt(
+  input: GenerateInput,
+  style?: VariantStyle,
+): string {
+  const scope = style ? "本方案" : "三个方案";
   const budget = BUDGET_OPTIONS.find((option) => option.value === input.budget);
   const preferences =
     input.preferences.length > 0 ? input.preferences.join("、") : "无特别偏好";
@@ -126,10 +191,14 @@ export function buildUserPrompt(input: GenerateInput): string {
 
   const keywordConstraint =
     keywords.length > 0
-      ? `重点安排与「${keywords.join("、")}」相关的体验，三个方案都要体现，每天至少覆盖一个关键词`
+      ? `重点安排与「${keywords.join("、")}」相关的体验，${scope}都要体现，每天至少覆盖一个关键词`
       : "用户未指定旅行关键词，按目的地特色安排即可";
 
-  return `请为以下需求生成 3 套差异化行程方案：
+  return `${
+    style
+      ? `请为以下需求生成【方案 ${style.label}：${style.name}】这一套行程方案：`
+      : "请为以下需求生成 3 套差异化行程方案："
+  }
 - 出发地：${input.origin ?? "未指定"}
 - 目的地：${destinationText}
 - 出行日期：${dateRange}
@@ -144,10 +213,10 @@ export function buildUserPrompt(input: GenerateInput): string {
 - 返程时间：${departureText || "未指定"}
 ${custom ? `- 用户特殊要求：${custom}` : ""}
 
-要求：三个方案的天数都为 ${input.days} 天，逐日安排具体到景点/餐厅名称，并给出每天的交通方式说明。
+要求：${scope}的天数都为 ${input.days} 天，逐日安排具体到景点/餐厅名称，并给出每天的交通方式说明。
 多目的地时请合理安排城市之间的移动与住宿，儿童同行时避免强度过高的路线。
 
-【本单偏好硬约束，三个方案都必须遵守】
+【本单偏好硬约束，${scope}都必须遵守】
 1. 旅行节奏：${PACE_GUIDE[paceValue]}。每天的 timeBlocks 仍须包含早餐、午餐、晚餐。
 2. 交通偏好：${TRANSPORT_GUIDE[transportValue]}。
 3. 住宿安排：${stayConstraint}。
