@@ -53,6 +53,34 @@ function createProjection(width: number, height: number): Projector {
   });
 }
 
+type InverseProjector = (x: number, y: number) => { lng: number; lat: number };
+
+/**
+ * createProjection 的逆运算：把基础坐标系里的 x/y 还原成经纬度。
+ * 用于「视口中心属于哪个省」的判定（等价于 ECharts 的 convertFromPixel）。
+ */
+function createInverseProjection(
+  width: number,
+  height: number,
+): InverseProjector {
+  const factor = (100 - PAD_PCT * 2) / 100;
+  const k = Math.min(
+    (width * factor) / (LNG_MAX - LNG_MIN),
+    (height * factor) / (MERC_LAT_MAX - MERC_LAT_MIN),
+  );
+  const offsetX = width / 2 - ((LNG_MIN + LNG_MAX) / 2) * k;
+  const offsetY = height / 2 + ((MERC_LAT_MIN + MERC_LAT_MAX) / 2) * k;
+  return (x: number, y: number) => ({
+    lng: (x - offsetX) / k,
+    // mercLat 的逆运算：lat = atan(sinh(y * π/180))
+    lat:
+      Math.atan(
+        Math.sinh(((offsetY - y) / k) * (Math.PI / 180)),
+      ) *
+      (180 / Math.PI),
+  });
+}
+
 /**
  * 经纬度 → 屏幕坐标（等比例投影，非拉伸）。
  * 保留该函数供外部复用。
@@ -128,6 +156,158 @@ function threadPath(
 }
 
 // ============================================================
+// 阶段二：放射状散落
+// ============================================================
+
+type ScatterAnchor = {
+  id: string;
+  name: string;
+  city: string;
+  lng: number;
+  lat: number;
+  photo: string;
+  count: number;
+  dimmed: boolean;
+  x: number;
+  y: number;
+};
+
+type ScatterPhoto = {
+  id: string;
+  name: string;
+  cityKey: string;
+  photo: string;
+  count: number;
+  x: number;
+  y: number;
+  rotation: number;
+  dimmed: boolean;
+};
+
+type ScatterCity = {
+  key: string;
+  name: string;
+  x: number;
+  y: number;
+  dimmed: boolean;
+};
+
+/**
+ * 一城一锚点：同城地点取屏幕坐标均值作为锚点，
+ * 照片按 360°/数量 的极角向外推开，并叠加 ±5% 半径抖动。
+ * 所有坐标都是「当前屏幕像素」，所以缩放/拖拽后重算即可跟随。
+ */
+function calculatePhotoPositions(
+  anchors: ScatterAnchor[],
+  size: { width: number; height: number },
+): { cities: ScatterCity[]; photos: ScatterPhoto[] } {
+  const groups = new Map<string, ScatterAnchor[]>();
+  for (const anchor of anchors) {
+    const key = anchor.city || anchor.name;
+    const list = groups.get(key);
+    if (list) list.push(anchor);
+    else groups.set(key, [anchor]);
+  }
+
+  const cities: ScatterCity[] = [];
+  const photos: ScatterPhoto[] = [];
+  // 留出拍立得自身的尺寸，避免贴边被裁掉
+  const marginX = 42;
+  const marginY = 56;
+  // 半径随画幅收缩，窄屏上不会把照片挤出边界
+  const maxRadius = Math.max(64, Math.min(size.width, size.height) * 0.24);
+
+  for (const [key, group] of Array.from(groups.entries())) {
+    const anchorX = group.reduce((sum, item) => sum + item.x, 0) / group.length;
+    const anchorY = group.reduce((sum, item) => sum + item.y, 0) / group.length;
+
+    // 锚点已经移出画板（放大后看别处）就不渲染这一组，避免照片被夹到边缘堆叠
+    if (
+      anchorX < -120 ||
+      anchorX > size.width + 120 ||
+      anchorY < -120 ||
+      anchorY > size.height + 120
+    ) {
+      continue;
+    }
+
+    cities.push({
+      key,
+      name: group[0].city || group[0].name,
+      x: anchorX,
+      y: anchorY,
+      dimmed: group.every((item) => item.dimmed),
+    });
+
+    // 散落圆心向画板中心收一点，避免角落城市的照片全被裁到边上
+    const cx = anchorX + (size.width / 2 - anchorX) * 0.22;
+    const cy = anchorY + (size.height / 2 - anchorY) * 0.22;
+
+    const total = group.length;
+    // 照片越多推得越远，减少同一圈上的互相遮挡
+    const radius = Math.min(104 + Math.min(total, 8) * 10, maxRadius);
+    const startAngle = seededUnit(hashSeed(key), 9) * Math.PI * 2;
+
+    group.forEach((item, index) => {
+      const angle = startAngle + (Math.PI * 2 * index) / total;
+      const jitter = 1 + (seededUnit(hashSeed(item.id), 10) - 0.5) * 0.1; // ±5%
+      const distance = radius * jitter;
+      photos.push({
+        id: item.id,
+        name: item.name,
+        cityKey: key,
+        photo: item.photo,
+        count: item.count,
+        x: clampRange(
+          cx + Math.cos(angle) * distance,
+          marginX,
+          size.width - marginX,
+        ),
+        y: clampRange(
+          cy + Math.sin(angle) * distance,
+          marginY,
+          size.height - marginY,
+        ),
+        rotation: rotationFor(item.id),
+        dimmed: item.dimmed,
+      });
+    });
+  }
+
+  // 简单的碰撞松弛：相邻城市（如杭州/嘉兴）的圈子可能交叠，逐帧互相推开
+  // 拍立得约 70×89 且有 ±15° 旋转，中心距取 116 才能保证矩形不相交
+  const minGap = 116;
+  for (let round = 0; round < 120; round += 1) {
+    let moved = false;
+    for (let i = 0; i < photos.length; i += 1) {
+      for (let j = i + 1; j < photos.length; j += 1) {
+        const a = photos[i];
+        const b = photos[j];
+        const dx = b.x - a.x;
+        const dy = b.y - a.y;
+        const dist = Math.hypot(dx, dy) || 0.01;
+        if (dist >= minGap) continue;
+        const push = (minGap - dist) / 2 + 0.5;
+        const nx = dx / dist;
+        const ny = dy / dist;
+        a.x -= nx * push;
+        a.y -= ny * push;
+        b.x += nx * push;
+        b.y += ny * push;
+        moved = true;
+      }
+    }
+    for (const photo of photos) {
+      photo.x = clampRange(photo.x, marginX, size.width - marginX);
+      photo.y = clampRange(photo.y, marginY, size.height - marginY);
+    }
+    if (!moved) break;
+  }
+
+  return { cities, photos };
+}
+
+// ============================================================
 // 复古颗粒纹理（内联 SVG noise，无外部图片、无跨域）
 // ============================================================
 const GRAIN_TEXTURE =
@@ -142,6 +322,7 @@ const MOCK_PLACES: FootprintPlace[] = [
     name: "哈尔滨",
     lat: 45.8,
     lng: 126.53,
+    city: "哈尔滨市",
     tripId: "mock-1",
     tripTitle: "北国冬日",
     transportMode: "plane",
@@ -155,6 +336,7 @@ const MOCK_PLACES: FootprintPlace[] = [
     name: "杭州",
     lat: 30.28,
     lng: 120.15,
+    city: "杭州市",
     tripId: "mock-2",
     tripTitle: "江南慢行",
     transportMode: "train",
@@ -168,6 +350,7 @@ const MOCK_PLACES: FootprintPlace[] = [
     name: "重庆",
     lat: 29.56,
     lng: 106.55,
+    city: "重庆市",
     tripId: "mock-3",
     tripTitle: "山城烟火",
     transportMode: "train",
@@ -181,6 +364,7 @@ const MOCK_PLACES: FootprintPlace[] = [
     name: "广州",
     lat: 23.13,
     lng: 113.27,
+    city: "广州市",
     tripId: "mock-4",
     tripTitle: "岭南早茶",
     transportMode: "car",
@@ -235,8 +419,26 @@ function featureRings(feature: GeoJsonFeature): GeoJsonRing[] {
   return [];
 }
 
-/** 把 GeoJSON 环转成 SVG path（同一套投影，保证与节点对齐） */
-function ringsToPaths(
+/** 射线法判断经纬度点是否落在环内（用于下钻后过滤照片） */
+function pointInRing(lng: number, lat: number, ring: GeoJsonRing): boolean {
+  let inside = false;
+  for (let i = 0, j = ring.length - 1; i < ring.length; j = i++) {
+    const [xi, yi] = ring[i];
+    const [xj, yj] = ring[j];
+    const crosses =
+      yi > lat !== yj > lat &&
+      lng < ((xj - xi) * (lat - yi)) / (yj - yi || Number.EPSILON) + xi;
+    if (crosses) inside = !inside;
+  }
+  return inside;
+}
+
+/** 点是否落在任一环内（MultiPolygon 展平后逐个判断） */
+function pointInRings(lng: number, lat: number, rings: GeoJsonRing[]): boolean {
+  return rings.some((ring) => pointInRing(lng, lat, ring));
+}
+
+/** 把 GeoJSON 环转成 SVG path（同一套投影，保证与节点对齐） */function ringsToPaths(
   rings: GeoJsonRing[],
   project: Projector,
 ): string[] {
@@ -287,6 +489,10 @@ function featureCenter(feature: GeoJsonFeature, project: Projector) {
 // ============================================================
 // 拍立得卡片（尺寸缩小）
 // ============================================================
+/**
+ * 拍立得卡片：白色粗边框 + 底部留白写地名（楷体）+ 轻量投影。
+ * 尺寸刻意压缩，保证散落时不互相压住。
+ */
 function PolaroidCard({
   photo,
   city,
@@ -327,19 +533,22 @@ function PolaroidCard({
         filter: dimmed ? "grayscale(1)" : "grayscale(0)",
       }}
       transition={{ type: "spring", stiffness: 260, damping: 20 }}
-      className="relative cursor-pointer rounded-[3px] bg-white p-1.5 pb-3 shadow-[0_6px_14px_rgba(74,52,20,0.26)] outline-none focus-visible:ring-2 focus-visible:ring-red-400"
+      className="relative cursor-pointer rounded-[3px] bg-white p-[7px] pb-[26px] shadow-[0_8px_18px_rgba(74,52,20,0.24)] outline-none transition-shadow duration-200 hover:shadow-[0_16px_30px_rgba(74,52,20,0.32)] focus-visible:ring-2 focus-visible:ring-red-400"
     >
       <CheckInPhoto
         photo={photo}
         alt={city}
-        className="h-[54px] w-[54px] object-cover"
+        className="h-[56px] w-[56px] object-cover"
       />
       {count > 1 ? (
         <span className="absolute right-1 top-1 rounded-full bg-black/55 px-1 py-[1px] text-[7px] leading-none text-white">
           {count}张
         </span>
       ) : null}
-      <p className="mt-1 max-w-[54px] truncate text-center text-[8px] tracking-wide text-stone-600">
+      <p
+        className="absolute inset-x-1 bottom-1.5 truncate text-center text-[10px] leading-4 tracking-[0.06em] text-stone-600"
+        style={{ fontFamily: "KaiTi, STKaiti, 'Kaiti SC', '楷体', serif" }}
+      >
         {city}
       </p>
     </motion.div>
@@ -373,18 +582,59 @@ export function TravelMemoryBoard({
   const [isNarrow, setIsNarrow] = useState(false);
   const [hoveredId, setHoveredId] = useState<string | null>(null);
   const [geo, setGeo] = useState<ChinaOutline | null>(null);
+  /** 全国底图始终保留，下钻时作为背景叠加省市边界，而不是整张图被替换 */
+  const [baseGeo, setBaseGeo] = useState<ChinaOutline | null>(null);
   const [geoFailed, setGeoFailed] = useState(false);
   const [loading, setLoading] = useState(false);
   const [view, setView] = useState<ViewState>({ scale: 1, tx: 0, ty: 0 });
   const [trail, setTrail] = useState<LevelEntry[]>([
     { code: "100000", name: "全国" },
   ]);
+  /** 当前下钻区域的边界环；全国视图为 null，不做过期过滤 */
+  const [regionRings, setRegionRings] = useState<GeoJsonRing[] | null>(null);
 
   const historyRef = useRef<
-    { geo: ChinaOutline | null; view: ViewState; trail: LevelEntry[] }[]
+    {
+      geo: ChinaOutline | null;
+      view: ViewState;
+      trail: LevelEntry[];
+      regionRings: GeoJsonRing[] | null;
+    }[]
   >([]);
   const viewRef = useRef(view);
-  viewRef.current = view;
+  /** 手势期间只命令式改 transform，50ms 节流后才提交 state，避免每帧重渲染 300+ 条边界 */
+  const commitTimerRef = useRef<number | null>(null);
+  const scheduleCommit = useCallback(() => {
+    if (commitTimerRef.current !== null) return;
+    commitTimerRef.current = window.setTimeout(() => {
+      commitTimerRef.current = null;
+      setView(viewRef.current);
+    }, 50);
+  }, []);
+  const applyView = useCallback(
+    (next: ViewState) => {
+      viewRef.current = next;
+      const el = contentRef.current;
+      if (el) {
+        el.style.transform = `translate3d(${next.tx}px, ${next.ty}px, 0) scale(${next.scale})`;
+      }
+      scheduleCommit();
+    },
+    [scheduleCommit],
+  );
+  useEffect(
+    () => () => {
+      if (commitTimerRef.current !== null) {
+        window.clearTimeout(commitTimerRef.current);
+      }
+    },
+    [],
+  );
+
+  /** 自动下钻：返回上一级后抑制一次，避免立刻被同一缩放值再次触发 */
+  const suppressAutoDrillRef = useRef(false);
+  /** 当前层级的适配缩放，用于判断「缩得足够小」时自动退回上一级 */
+  const levelFitScaleRef = useRef(1);
 
   const movedRef = useRef(false);
   const dragRef = useRef<{
@@ -434,8 +684,10 @@ export function TravelMemoryBoard({
     let alive = true;
     fetchGeo("100000").then((data) => {
       if (!alive) return;
-      if (data) setGeo(data);
-      else setGeoFailed(true);
+      if (data) {
+        setGeo(data);
+        setBaseGeo(data);
+      } else setGeoFailed(true);
     });
     return () => {
       alive = false;
@@ -445,32 +697,56 @@ export function TravelMemoryBoard({
   const source = places && places.length > 0 ? places : MOCK_PLACES;
   const usingMock = !(places && places.length > 0);
 
-  // 只提取带照片的打卡记录，一条照片 = 一张拍立得
-  const photos = useMemo(() => {
-    const list = source
-      .filter((place) => place.photoKeys.length > 0)
-      // 一个地点只出一张拍立得：多张照片汇总成一张，首张作为封面
-      .map((place) => ({
-        id: place.id,
-        nodeId: place.id,
-        city: place.name,
-        photo: place.photoKeys[0],
-        count: place.photoKeys.length,
-        place,
-      }));
-    return isNarrow ? list.slice(0, maxOnMobile) : list;
-  }, [source, isNarrow, maxOnMobile]);
+  // 下钻到省市后，照片墙只保留该区域内的地点，跟随当前地图层级
+  const visibleSource = useMemo(() => {
+    if (!regionRings) return source;
+    return source.filter((place) =>
+      pointInRings(place.lng, place.lat, regionRings),
+    );
+  }, [source, regionRings]);
+
+  // ---------------- 阶段二：一城一锚点 + 照片散落数据 ----------------
+  // 一个地点只出一张拍立得（多图取封面）；下钻时本省正常显示，外省淡出
+  const photoItems = useMemo(() => {
+    const inRegion = (place: FootprintPlace) =>
+      !regionRings || pointInRings(place.lng, place.lat, regionRings);
+
+    const withPhoto = source.filter((place) => place.photoKeys.length > 0);
+    const active = withPhoto.filter(inRegion);
+    const capped = isNarrow ? active.slice(0, maxOnMobile) : active;
+
+    const toItem = (place: FootprintPlace, dimmed: boolean) => ({
+      id: place.id,
+      place,
+      photo: place.photoKeys[0],
+      count: place.photoKeys.length,
+      dimmed,
+    });
+
+    // 桌面端保留下钻区域外的照片，按 0.1 透明度淡出
+    const faded =
+      !isNarrow && regionRings
+        ? withPhoto.filter((place) => !inRegion(place))
+        : [];
+
+    return [
+      ...capped.map((place) => toItem(place, false)),
+      ...faded.map((place) => toItem(place, true)),
+    ];
+  }, [source, regionRings, isNarrow, maxOnMobile]);
 
   const nodes = useMemo(() => {
     const seen = new Map<string, FootprintPlace>();
-    photos.forEach((item) => seen.set(item.place.id, item.place));
+    photoItems.forEach((item) => {
+      if (!item.dimmed) seen.set(item.place.id, item.place);
+    });
     return Array.from(seen.values());
-  }, [photos]);
+  }, [photoItems]);
 
   // 实际照片总数（一个地点可能有多张，但只出一张封面）
   const totalPhotos = useMemo(
-    () => source.reduce((sum, place) => sum + place.photoKeys.length, 0),
-    [source],
+    () => visibleSource.reduce((sum, place) => sum + place.photoKeys.length, 0),
+    [visibleSource],
   );
 
   const boardHeight = isNarrow ? Math.min(height, 520) : height;
@@ -484,47 +760,85 @@ export function TravelMemoryBoard({
     [ready, size],
   );
 
-  // 节点 / 照片位置（都在「未缩放的基础坐标系」下计算，整体随视图变换）
-  const layout = useMemo(() => {
-    if (!ready) return null;
-    const nodePoints = nodes.map((node) => ({
-      node,
-      pos: project(node.lng, node.lat),
-    }));
-    const photoPoints = photos.map((item) => {
-      const base = project(item.place.lng, item.place.lat);
-      const { dxPct, dyPct } = applyJitter(item.id, 6);
+  // ---------------- 阶段一：实时坐标转换（等价于 ECharts convertToPixel） ----------------
+  /** 屏幕像素 = 基础坐标 × 缩放 + 平移，与内容层 CSS transform 完全一致 */
+  const toScreenPoint = useCallback(
+    (lng: number, lat: number) => {
+      const base = project(lng, lat);
       return {
-        item,
-        x: base.x + (dxPct / 100) * size.width,
-        y: base.y + (dyPct / 100) * size.height,
+        x: base.x * view.scale + view.tx,
+        y: base.y * view.scale + view.ty,
       };
-    });
-    return { nodePoints, photoPoints };
-  }, [ready, nodes, photos, size, project]);
+    },
+    [project, view],
+  );
 
-  const nodePointById = useMemo(() => {
-    const map = new Map<string, { x: number; y: number }>();
-    layout?.nodePoints.forEach(({ node, pos }) =>
-      map.set(node.id, { x: pos.x, y: pos.y }),
-    );
-    return map;
-  }, [layout]);
+  /** 所有打卡锚点的屏幕像素坐标；阶段二的放射状散落算法直接读取 */
+  const [screenAnchors, setScreenAnchors] = useState<ScatterAnchor[]>([]);
+  const anchorLogRef = useRef<{ scale: number; x: number; y: number } | null>(
+    null,
+  );
+
+  // 缩放 / 拖拽是高频操作：50ms 防抖后再换算坐标并写入 State
+  useEffect(() => {
+    if (!ready) return;
+    const timer = window.setTimeout(() => {
+      const anchors = photoItems.map((item) => ({
+        id: item.id,
+        name: item.place.name,
+        city: item.place.city?.trim() || item.place.name,
+        lng: item.place.lng,
+        lat: item.place.lat,
+        photo: item.photo,
+        count: item.count,
+        dimmed: item.dimmed,
+        ...toScreenPoint(item.place.lng, item.place.lat),
+      }));
+      setScreenAnchors(anchors);
+
+      // 固定参考点（北京）：打印缩放前后的像素坐标，便于核对换算是否准确
+      const sample = toScreenPoint(116.404, 39.915);
+      const previous = anchorLogRef.current;
+      if (process.env.NODE_ENV !== "production") {
+        console.log(
+          `[线索墙] convertToPixel(116.404, 39.915) 北京：` +
+            `scale ${previous ? previous.scale.toFixed(2) : "初始"} → ${view.scale.toFixed(2)}，` +
+            `屏幕坐标 ${previous ? `(${previous.x.toFixed(1)}, ${previous.y.toFixed(1)})` : "—"} → ` +
+            `(${sample.x.toFixed(1)}, ${sample.y.toFixed(1)})`,
+        );
+      }
+      anchorLogRef.current = { scale: view.scale, x: sample.x, y: sample.y };
+    }, 50);
+    return () => window.clearTimeout(timer);
+  }, [ready, photoItems, view, toScreenPoint]);
+
+  // 放射状散落：一城一锚点，照片按极角推向外侧
+  const { cities: cityAnchors, photos: scatterPhotos } = useMemo(
+    () => calculatePhotoPositions(screenAnchors, size),
+    [screenAnchors, size],
+  );
+  const photoItemById = useMemo(
+    () => new Map(photoItems.map((item) => [item.id, item])),
+    [photoItems],
+  );
+  const cityAnchorByKey = useMemo(
+    () => new Map(cityAnchors.map((city) => [city.key, city])),
+    [cityAnchors],
+  );
 
   // ---------------- 缩放 / 拖拽 ----------------
   const zoomAt = useCallback(
     (cx: number, cy: number, factor: number) => {
-      setView((prev) => {
-        const nextScale = Math.min(14, Math.max(0.9, prev.scale * factor));
-        const ratio = nextScale / prev.scale;
-        return {
-          scale: nextScale,
-          tx: cx - (cx - prev.tx) * ratio,
-          ty: cy - (cy - prev.ty) * ratio,
-        };
+      const prev = viewRef.current;
+      const nextScale = Math.min(14, Math.max(0.9, prev.scale * factor));
+      const ratio = nextScale / prev.scale;
+      applyView({
+        scale: nextScale,
+        tx: cx - (cx - prev.tx) * ratio,
+        ty: cy - (cy - prev.ty) * ratio,
       });
     },
-    [],
+    [applyView],
   );
 
   // 原生 wheel 监听（passive: false），否则 React 的 passive 监听无法阻止页面滚动
@@ -600,13 +914,13 @@ export function TravelMemoryBoard({
       const dx = event.clientX - drag.startX;
       const dy = event.clientY - drag.startY;
       if (Math.abs(dx) + Math.abs(dy) > 4) movedRef.current = true;
-      setView((prev) => ({
-        ...prev,
+      applyView({
+        scale: viewRef.current.scale,
         tx: drag.originX + dx,
         ty: drag.originY + dy,
-      }));
+      });
     },
-    [zoomAt],
+    [zoomAt, applyView],
   );
 
   const endPointer = useCallback((event: React.PointerEvent<HTMLDivElement>) => {
@@ -631,46 +945,61 @@ export function TravelMemoryBoard({
         geo,
         view: viewRef.current,
         trail,
+        regionRings,
       });
       setGeo(next);
       setTrail((prev) => [...prev, { code: String(code), name }]);
+      // 照片墙跟随下钻：只保留落在该行政区域内的地点
+      const rings = featureRings(feature);
+      setRegionRings(rings.length > 0 ? rings : null);
 
       if (bounds) {
         const w = Math.max(1, bounds.maxX - bounds.minX);
         const h = Math.max(1, bounds.maxY - bounds.minY);
         const nextScale = Math.min(
           14,
-          Math.max(1, Math.min((size.width * 0.9) / w, (size.height * 0.9) / h)),
+          // 只占约 7 成画幅，四周保留全国底图，避免看起来像一张独立的省图
+          Math.max(1, Math.min((size.width * 0.7) / w, (size.height * 0.7) / h)),
         );
         const centerX = (bounds.minX + bounds.maxX) / 2;
         const centerY = (bounds.minY + bounds.maxY) / 2;
-        setView({
+        levelFitScaleRef.current = nextScale;
+        applyView({
           scale: nextScale,
           tx: size.width / 2 - centerX * nextScale,
           ty: size.height / 2 - centerY * nextScale,
         });
       }
     },
-    [geo, project, size, trail],
+    [geo, project, size, trail, regionRings, applyView],
   );
 
   const goBackLevel = useCallback(() => {
     const previous = historyRef.current.pop();
     if (!previous) return;
     setGeo(previous.geo);
-    setView(previous.view);
+    applyView(previous.view);
     setTrail(previous.trail);
-  }, []);
+    setRegionRings(previous.regionRings);
+    levelFitScaleRef.current = 1;
+    suppressAutoDrillRef.current = true;
+  }, [applyView]);
 
   const resetView = useCallback(() => {
     historyRef.current = [];
     setTrail([{ code: "100000", name: "全国" }]);
-    setView({ scale: 1, tx: 0, ty: 0 });
+    applyView({ scale: 1, tx: 0, ty: 0 });
+    setRegionRings(null);
+    levelFitScaleRef.current = 1;
+    suppressAutoDrillRef.current = true;
     // 复位时同步回到全国边界，避免停留在已下钻的省市图上
     void fetchGeo("100000").then((data) => {
-      if (data) setGeo(data);
+      if (data) {
+        setGeo(data);
+        setBaseGeo(data);
+      }
     });
-  }, []);
+  }, [applyView]);
 
   const handleFeatureClick = useCallback(
     (feature: GeoJsonFeature) => {
@@ -689,8 +1018,52 @@ export function TravelMemoryBoard({
     [onSelect],
   );
 
-  // 照片随地图缩放，但用 sqrt 缓冲，避免深度下钻时照片过大
-  const photoCompensation = 1 / Math.sqrt(view.scale);
+  // ---------------- 阶段一：缩放下钻 / 缩回 ----------------
+  useEffect(() => {
+    if (!ready || loading) return;
+    const timer = window.setTimeout(() => {
+      const { scale, tx, ty } = view;
+
+      // 缩得足够小：从省市退回上一级
+      if (trail.length > 1 && scale <= levelFitScaleRef.current * 0.5) {
+        goBackLevel();
+        return;
+      }
+
+      // 只有全国层级、且缩放超过阈值时才自动下钻
+      if (trail.length !== 1 || scale < 3.5) {
+        if (scale < 3) suppressAutoDrillRef.current = false;
+        return;
+      }
+      if (suppressAutoDrillRef.current) return;
+
+      // 视口中心反算经纬度，找到所在省份（等价于 convertFromPixel）
+      const unproject = createInverseProjection(size.width, size.height);
+      const center = unproject(
+        (size.width / 2 - tx) / scale,
+        (size.height / 2 - ty) / scale,
+      );
+      const target = (geo?.features ?? []).find((feature) => {
+        const rings = featureRings(feature);
+        return rings.length > 0 && pointInRings(center.lng, center.lat, rings);
+      });
+      if (!target?.properties?.adcode) return;
+
+      suppressAutoDrillRef.current = true;
+      setLoading(true);
+      drillInto(target).finally(() => setLoading(false));
+    }, 260);
+    return () => window.clearTimeout(timer);
+  }, [
+    ready,
+    loading,
+    view,
+    trail.length,
+    geo,
+    size,
+    drillInto,
+    goBackLevel,
+  ]);
 
   // 地名标签：随缩放下钻逐步显示；字号按 1/scale 补偿，保持屏幕上大小稳定
   const mapLabels = (geo?.features ?? []).flatMap((feature) => {
@@ -762,6 +1135,7 @@ export function TravelMemoryBoard({
           <div
             ref={contentRef}
             className="absolute left-0 top-0 origin-top-left"
+            data-anchor-count={screenAnchors.length}
             style={{
               width: size.width,
               height: size.height,
@@ -775,6 +1149,23 @@ export function TravelMemoryBoard({
               height={size.height}
               viewBox={`0 0 ${size.width} ${size.height}`}
             >
+              {/* 全国底图：下钻后仍保留，作为背景衬托当前省市边界 */}
+              {trail.length > 1 && baseGeo
+                ? (baseGeo.features ?? []).map((feature, index) =>
+                    ringsToPaths(featureRings(feature), project).map((d, sub) => (
+                      <path
+                        key={`base-${index}-${sub}`}
+                        d={d}
+                        fill="rgba(214,197,158,0.16)"
+                        stroke="#8a6d3b"
+                        strokeOpacity={0.38}
+                        strokeWidth={0.9 / view.scale}
+                        className="pointer-events-none"
+                      />
+                    )),
+                  )
+                : null}
+
               {(geo?.features ?? []).length > 0
                 ? (geo?.features ?? []).map((feature, index) =>
                     ringsToPaths(featureRings(feature), project).map((d, sub) => (
@@ -830,81 +1221,105 @@ export function TravelMemoryBoard({
                 ))}
               </g>
             </svg>
-
-            {/* 毛线连线 */}
-            <svg
-              className="pointer-events-none absolute inset-0 z-20"
-              width={size.width}
-              height={size.height}
-              viewBox={`0 0 ${size.width} ${size.height}`}
-            >
-              {layout?.photoPoints.map(({ item, x, y }) => {
-                const from = nodePointById.get(item.nodeId);
-                if (!from) return null;
-                const activeThread = hoveredId === item.id;
-                return (
-                  <path
-                    key={item.id}
-                    d={threadPath(from.x, from.y, x, y, item.id)}
-                    fill="none"
-                    stroke={activeThread ? "#dc2626" : "#b91c1c"}
-                    strokeWidth={activeThread ? 2.4 : 1.2}
-                    strokeDasharray={activeThread ? undefined : "4 2"}
-                    style={{
-                      filter: activeThread
-                        ? "drop-shadow(0 0 6px rgba(255,0,0,0.8))"
-                        : "none",
-                    }}
-                  />
-                );
-              })}
-            </svg>
-
-            {/* 城市图钉 */}
-            {layout?.nodePoints.map(({ node, pos }) => (
-              <div
-                key={node.id}
-                className="pointer-events-none absolute z-30 -translate-x-1/2 -translate-y-1/2"
-                style={{ left: pos.x, top: pos.y }}
-              >
-                <div className="h-2.5 w-2.5 rounded-full bg-red-600 shadow-[0_0_0_3px_rgba(185,28,28,0.22)]" />
-                <span className="absolute left-3 top-1/2 -translate-y-1/2 whitespace-nowrap rounded-sm bg-[#F5EEDB]/85 px-1 text-[9px] font-medium tracking-wide text-red-800">
-                  {node.name}
-                </span>
-              </div>
-            ))}
-
-            {/* 拍立得照片 */}
-            {layout?.photoPoints.map(({ item, x, y }) => (
-              <div
-                key={item.id}
-                className="absolute"
-                style={{
-                  left: x,
-                  top: y,
-                  zIndex: hoveredId === item.id ? 35 : 10,
-                  transform: `translate(-50%, -50%) scale(${photoCompensation})`,
-                }}
-              >
-                <PolaroidCard
-                  photo={item.photo}
-                  city={item.city}
-                  count={item.count}
-                  rotation={rotationFor(item.id)}
-                  hovered={hoveredId === item.id}
-                  dimmed={hoveredId !== null && hoveredId !== item.id}
-                  onHover={() => setHoveredId(item.id)}
-                  onLeave={() => setHoveredId(null)}
-                  onOpen={() => handlePhotoClick(item.place)}
-                />
-              </div>
-            ))}
           </div>
         ) : (
           <div className="absolute inset-0 flex items-center justify-center text-sm text-[#8a6d3b]">
             正在铺开线索墙…
           </div>
         )}
+
+        {/* 照片 / 图钉 / 毛线：屏幕坐标层，随缩放实时重排，不随底图缩放 */}
+        {ready ? (
+          <div className="pointer-events-none absolute inset-0 z-[45]">
+            {/* 一拖多毛线：城市锚点 → 散落照片 */}
+            <svg
+              className="absolute inset-0"
+              width={size.width}
+              height={size.height}
+              viewBox={`0 0 ${size.width} ${size.height}`}
+            >
+              {scatterPhotos.map((photo) => {
+                const city = cityAnchorByKey.get(photo.cityKey);
+                if (!city) return null;
+                const isActive = hoveredId === photo.id;
+                const othersFaded = hoveredId !== null && !isActive;
+                return (
+                  <path
+                    key={`thread-${photo.id}`}
+                    data-thread-id={photo.id}
+                    d={threadPath(city.x, city.y, photo.x, photo.y, photo.id)}
+                    fill="none"
+                    stroke={isActive ? "#dc2626" : "#b91c1c"}
+                    strokeWidth={isActive ? 2.6 : 1.2}
+                    strokeDasharray={isActive ? undefined : "4 2"}
+                    style={{
+                      opacity: photo.dimmed
+                        ? 0.08
+                        : othersFaded
+                          ? 0.14
+                          : 0.85,
+                      filter: isActive
+                        ? "drop-shadow(0 0 7px rgba(220,38,38,0.85))"
+                        : "none",
+                      transition: "opacity 180ms ease, stroke-width 180ms ease",
+                    }}
+                  />
+                );
+              })}
+            </svg>
+
+            {/* 城市图钉（同城共用一个锚点） */}
+            {cityAnchors.map((city) => (
+              <div
+                key={`city-${city.key}`}
+                data-city={city.key}
+                className="absolute -translate-x-1/2 -translate-y-1/2 transition-opacity duration-300"
+                style={{
+                  left: city.x,
+                  top: city.y,
+                  opacity: city.dimmed ? 0.1 : 1,
+                }}
+              >
+                <div className="h-2.5 w-2.5 rounded-full bg-red-600 shadow-[0_0_0_3px_rgba(185,28,28,0.22)]" />
+                <span className="absolute left-3 top-1/2 -translate-y-1/2 whitespace-nowrap rounded-sm bg-[#F5EEDB]/85 px-1 text-[9px] font-medium tracking-wide text-red-800">
+                  {city.name}
+                </span>
+              </div>
+            ))}
+
+            {/* 拍立得照片 */}
+            {scatterPhotos.map((photo) => {
+              const item = photoItemById.get(photo.id);
+              if (!item) return null;
+              return (
+                <div
+                  key={`photo-${photo.id}`}
+                  data-photo-id={photo.id}
+                  className="absolute -translate-x-1/2 -translate-y-1/2 transition-[left,top] duration-200 ease-out will-change-[left,top]"
+                  style={{
+                    left: photo.x,
+                    top: photo.y,
+                    zIndex: hoveredId === photo.id ? 20 : 10,
+                    opacity: photo.dimmed ? 0.1 : 1,
+                    pointerEvents: photo.dimmed ? "none" : "auto",
+                  }}
+                >
+                  <PolaroidCard
+                    photo={photo.photo}
+                    city={photo.name}
+                    count={photo.count}
+                    rotation={photo.rotation}
+                    hovered={hoveredId === photo.id}
+                    dimmed={hoveredId !== null && hoveredId !== photo.id}
+                    onHover={() => setHoveredId(photo.id)}
+                    onLeave={() => setHoveredId(null)}
+                    onOpen={() => handlePhotoClick(item.place)}
+                  />
+                </div>
+              );
+            })}
+          </div>
+        ) : null}
 
         {/* 面包屑 + 返回 */}
         <div className="absolute left-3 top-3 z-50 flex items-center gap-1.5">
@@ -953,6 +1368,14 @@ export function TravelMemoryBoard({
         {loading ? (
           <div className="absolute inset-0 z-50 flex items-center justify-center bg-[#F5EEDB]/50 text-xs text-[#8a6d3b]">
             正在展开地图…
+          </div>
+        ) : null}
+
+        {!loading && regionRings && nodes.length === 0 ? (
+          <div className="pointer-events-none absolute inset-x-0 bottom-12 z-50 flex justify-center">
+            <span className="rounded-full bg-white/85 px-3 py-1 text-[11px] text-[#8a6d3b] shadow-sm backdrop-blur">
+              {trail[trail.length - 1]?.name ?? "该区域"}还没有照片，点「返回」看看其他足迹
+            </span>
           </div>
         ) : null}
       </div>

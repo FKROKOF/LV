@@ -31,6 +31,27 @@ function geoKey(lat: number, lng: number) {
   return `${lat.toFixed(2)},${lng.toFixed(2)}`;
 }
 
+function parsePhotos(raw: string): string[] {
+  try {
+    const parsed = JSON.parse(raw);
+    return Array.isArray(parsed)
+      ? parsed.filter((item): item is string => typeof item === "string")
+      : [];
+  } catch {
+    return [];
+  }
+}
+
+/** 打卡照片有两个来源：CheckIn.photos（直接写入）与 PhotoMeta（相册导入 / 本机拍摄） */
+function checkInPhotoKeys(
+  item: { id: string; photos: string },
+  photoKeysByCheckIn: Map<string, string[]>,
+) {
+  return Array.from(
+    new Set([...(photoKeysByCheckIn.get(item.id) ?? []), ...parsePhotos(item.photos)]),
+  );
+}
+
 export default async function FootprintsPage({
   searchParams,
 }: {
@@ -54,6 +75,7 @@ export default async function FootprintsPage({
         lng: true,
         notes: true,
         visitDate: true,
+        photos: true,
         trip: { select: { title: true, destination: true, transportMode: true } },
       },
     }),
@@ -93,7 +115,7 @@ export default async function FootprintsPage({
 
     const key = geoKey(item.lat, item.lng);
     const timestamp = new Date(item.visitDate).getTime();
-    const photoKeys = photoKeysByCheckIn.get(item.id) ?? [];
+    const photoKeys = checkInPhotoKeys(item, photoKeysByCheckIn);
     const existing = placeMap.get(key);
 
     if (existing) {
@@ -111,6 +133,7 @@ export default async function FootprintsPage({
       name: item.placeName,
       lat: item.lat,
       lng: item.lng,
+      city: item.city?.trim() || item.trip.destination,
       tripId: item.tripId,
       tripTitle: item.trip.title,
       transportMode: item.trip.transportMode,
@@ -160,6 +183,7 @@ export default async function FootprintsPage({
       name: place.name,
       lat: place.lat,
       lng: place.lng,
+      city: place.city,
       tripId: place.tripId,
       tripTitle: place.tripTitle,
       transportMode: place.transportMode,
@@ -356,7 +380,7 @@ export default async function FootprintsPage({
       city: item.city?.trim() ?? "",
       date: item.visitDate.toISOString(),
       notes: item.notes?.trim() ?? "",
-      photos: photoKeysByCheckIn.get(item.id) ?? [],
+      photos: checkInPhotoKeys(item, photoKeysByCheckIn),
     }))
     // 既没有照片也没有心得，没有可展示的回忆内容，不进入照片墙
     .filter((item) => item.photos.length > 0 || item.notes.length > 0);
@@ -373,6 +397,13 @@ export default async function FootprintsPage({
   const city = Array.isArray(searchParams.city)
     ? searchParams.city[0]
     : searchParams.city;
+
+  // 照片总数 = 打卡照片（CheckIn.photos 与 PhotoMeta 合并去重）+ 未挂靠打卡的相册导入照片
+  const photoTotal =
+    checkIns.reduce(
+      (sum, item) => sum + checkInPhotoKeys(item, photoKeysByCheckIn).length,
+      0,
+    ) + photos.filter((photo) => !photo.checkInId).length;
 
   return (
     <div className="relative isolate mx-auto max-w-7xl px-4 py-8 sm:px-6 lg:px-8">
@@ -406,7 +437,7 @@ export default async function FootprintsPage({
         stats={{
           stations: places.length,
           distance: totalDistance,
-          photos: photos.length,
+          photos: photoTotal,
         }}
         progress={{
           total: checkIns.length,

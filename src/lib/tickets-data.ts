@@ -23,6 +23,7 @@ const CHECK_IN_SELECT = {
   lat: true,
   lng: true,
   visitDate: true,
+  photos: true,
   photoMetadata: { select: { localDbKey: true } },
   trip: { select: { destination: true } },
 } as const;

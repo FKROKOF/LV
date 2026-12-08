@@ -24,8 +24,14 @@ export function TicketCoverArt({ gradient }: { gradient: string }) {
       style={{ backgroundImage: gradient }}
       aria-hidden
     >
-      <div className="absolute -right-10 -top-12 h-40 w-40 rounded-full bg-white/25 blur-2xl" />
-      <div className="absolute right-7 top-7 h-10 w-10 rounded-full bg-white/55 blur-[1px]" />
+      <div
+        className="absolute -right-10 -top-12 h-40 w-40 rounded-full"
+        style={{
+          backgroundImage:
+            "radial-gradient(circle, rgba(255,255,255,0.32) 0%, rgba(255,255,255,0.12) 42%, transparent 70%)",
+        }}
+      />
+      <div className="absolute right-7 top-7 h-10 w-10 rounded-full bg-white/55" />
       <div
         className="absolute inset-x-0 bottom-0 h-[54%] bg-black/20"
         style={{
@@ -88,6 +94,7 @@ export function CityTicketCard({
   themeColor,
   distanceUnit = "km",
   compact = false,
+  flat = false,
   className,
 }: {
   ticket: TicketView;
@@ -95,6 +102,8 @@ export function CityTicketCard({
   themeColor?: TicketColorKey;
   distanceUnit?: "km" | "mi";
   compact?: boolean;
+  /** 轮播滑动中去掉 drop-shadow，避免每帧重新栅格化导致掉帧 */
+  flat?: boolean;
   className?: string;
 }) {
   const { src: coverSrc } = usePhotoSrc(ticket.coverPhotoUrl);
@@ -108,13 +117,15 @@ export function CityTicketCard({
 
   return (
     <div
-      className={cn(
-        "relative w-full",
-        compact
-          ? "[filter:drop-shadow(0_16px_28px_rgba(15,23,42,0.24))]"
-          : "[filter:drop-shadow(0_26px_44px_rgba(15,23,42,0.32))]",
-        className,
-      )}
+      className={cn("relative w-full", className)}
+      style={{
+        // 用内联样式而不是两个 filter 工具类，避免 Tailwind 生成顺序导致 none 永远覆盖 drop-shadow
+        filter: flat
+          ? "none"
+          : compact
+            ? "drop-shadow(0 16px 28px rgba(15,23,42,0.24))"
+            : "drop-shadow(0 26px 44px rgba(15,23,42,0.32))",
+      }}
     >
       <div
         className={cn(
@@ -148,10 +159,10 @@ export function CityTicketCard({
           <div className="absolute inset-0 bg-gradient-to-b from-black/25 via-black/0 to-black/55" />
 
           <div className="absolute inset-x-4 top-4 flex items-center justify-between gap-2 text-white">
-            <span className="rounded-full border border-white/25 bg-black/25 px-2.5 py-1 text-[10px] tracking-[0.16em] backdrop-blur-sm">
+            <span className="rounded-full border border-white/25 bg-black/35 px-2.5 py-1 text-[10px] tracking-[0.16em]">
               {ticket.region}
             </span>
-            <span className="rounded-full border border-white/20 bg-black/20 px-2.5 py-1 text-[10px] tracking-[0.12em] text-white/85 backdrop-blur-sm">
+            <span className="rounded-full border border-white/20 bg-black/30 px-2.5 py-1 text-[10px] tracking-[0.12em] text-white/85">
               {templateMeta.label}
             </span>
           </div>
