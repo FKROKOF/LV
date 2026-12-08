@@ -107,6 +107,7 @@ export default async function TripsPage({
     pending_selection: 0,
     selected: 0,
     completed: 0,
+    failed: 0,
   };
   keywordTrips.forEach((trip) => {
     if (trip.status in counts) counts[trip.status as TripStatus] += 1;

@@ -5,7 +5,8 @@ export type TripStatus =
   | "generating"
   | "pending_selection"
   | "selected"
-  | "completed";
+  | "completed"
+  | "failed";
 
 export const BUDGET_OPTIONS: {
   value: BudgetValue;
@@ -48,6 +49,11 @@ export const TRIP_STATUS_META: Record<
   completed: {
     label: "已完成",
     className: "bg-muted text-muted-foreground border-transparent",
+  },
+  failed: {
+    label: "生成失败",
+    className:
+      "bg-[hsl(var(--destructive)/0.12)] text-[hsl(var(--destructive))] border-transparent",
   },
 };
 

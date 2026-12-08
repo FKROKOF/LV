@@ -100,6 +100,8 @@ export default async function TripDetailPage({
   const itinerary =
     trip.itineraries.find((item) => item.isSelected) ?? trip.itineraries[0];
   if (!itinerary) {
+    // 后台还在生成，引导到带进度的方案页，避免看到空页面
+    if (trip.status === "generating") redirect(`/trips/${trip.id}/variants`);
     return (
       <div className="mx-auto max-w-3xl px-4 py-10 sm:px-6">
         <Button asChild variant="ghost" size="sm" className="-ml-2 mb-6">

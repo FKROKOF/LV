@@ -6,6 +6,12 @@
   NODE_VERSION = "22"
   NEXT_TELEMETRY_DISABLED = "1"
 
+# 行程生成长任务。Next.js API Route 实测 30.87 秒被平台掐断，
+# 放到 background function 里跑（上限 15 分钟，立即返回 202）。
+[functions]
+  directory = "netlify/functions"
+  node_bundler = "esbuild"
+
 # Next.js 运行时（App Router、SSR、API Route）由官方插件处理
 [[plugins]]
   package = "@netlify/plugin-nextjs"

@@ -5,9 +5,62 @@ import { prisma } from "@/lib/prisma";
 import { parseGenerateInput } from "@/lib/ai/input";
 import { generateItineraries } from "@/lib/ai/generate";
 import { AiError } from "@/lib/ai/errors";
+import { createGenerateJob } from "@/lib/ai/background";
 import { syncTripVisitState } from "@/lib/trip-state";
 
+/**
+ * 一键生成行程。
+ *
+ * 线上（Netlify）走异步：建好 trip 后把参数签名投递给 background
+ * function，立刻返回 tripId，前端到 /trips/[id]/variants 轮询进度。
+ * 原因：Next.js API Route 实测 30.87 秒被平台掐断，而 7 天以上的
+ * 三套方案单次生成必然超过 30 秒；background function 上限 15 分钟。
+ *
+ * 本地开发没有 /.netlify/functions，自动降级为同步生成，行为与改造前一致。
+ */
+
+/** 在 Vercel 上有效，Netlify 会忽略这个字段 */
 export const maxDuration = 300;
+
+const BACKGROUND_PATH = "/.netlify/functions/generate-trip-background";
+const TRIGGER_TIMEOUT_MS = 8000;
+
+function resolveSiteUrl(requestUrl: string): string {
+  const configured =
+    process.env.URL?.trim() || process.env.DEPLOY_PRIME_URL?.trim();
+  if (configured) return configured.replace(/\/+$/, "");
+  return new URL(requestUrl).origin;
+}
+
+function isNetlifyRuntime(): boolean {
+  return process.env.NETLIFY === "true";
+}
+
+async function triggerBackgroundGeneration(
+  requestUrl: string,
+  job: ReturnType<typeof createGenerateJob>,
+): Promise<boolean> {
+  const url = `${resolveSiteUrl(requestUrl)}${BACKGROUND_PATH}`;
+  try {
+    const response = await fetch(url, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(job),
+      signal: AbortSignal.timeout(TRIGGER_TIMEOUT_MS),
+    });
+    // background function 正常返回 202；2xx 都算触发成功
+    if (response.ok) return true;
+    console.error(
+      "[trips/generate] 后台函数拒绝请求",
+      response.status,
+      (await response.text().catch(() => "")).slice(0, 200),
+    );
+    return false;
+  } catch (error) {
+    console.error("[trips/generate] 后台函数触发失败", error);
+    return false;
+  }
+}
 
 export async function POST(request: Request) {
   const session = await getServerSession(authOptions);
@@ -65,6 +118,23 @@ export async function POST(request: Request) {
     });
     tripId = trip.id;
 
+    if (isNetlifyRuntime()) {
+      const job = createGenerateJob(trip.id, session.user.id, input);
+      const triggered = await triggerBackgroundGeneration(request.url, job);
+      if (triggered) {
+        return NextResponse.json({
+          tripId: trip.id,
+          status: "generating",
+          mode: "background",
+        });
+      }
+      // 触发失败时继续走同步路径，避免用户白等
+      console.warn(
+        "[trips/generate] 后台触发失败，降级为同步生成 trip=",
+        trip.id,
+      );
+    }
+
     const { variants, source, notice, retried } =
       await generateItineraries(input);
 
@@ -101,6 +171,8 @@ export async function POST(request: Request) {
 
     return NextResponse.json({
       tripId: trip.id,
+      status: "pending_selection",
+      mode: "inline",
       source,
       notice,
       retried: retried ?? false,

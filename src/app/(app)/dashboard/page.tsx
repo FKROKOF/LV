@@ -103,6 +103,7 @@ export default async function DashboardPage({
     pending_selection: 0,
     selected: 0,
     completed: 0,
+    failed: 0,
   };
   grouped.forEach((group) => {
     const status = group.status as TripStatus;

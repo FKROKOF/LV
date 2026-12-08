@@ -363,6 +363,12 @@ export function CreateTripForm() {
         return;
       }
 
+      if (data.mode === "background") {
+        toast.success("已开始生成，正在为你规划 3 套方案…");
+        router.push(`/trips/${data.tripId}/variants`);
+        return;
+      }
+
       if (data.notice) toast.info(data.notice);
       if (data.retried) toast.warning("AI 返回格式异常，已自动重试并修正");
       toast.success("3 套方案已生成，选一套继续");
