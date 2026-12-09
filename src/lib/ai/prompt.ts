@@ -104,14 +104,33 @@ export function buildSystemPrompt(input: GenerateInput): string {
   return `${SYSTEM_PROMPT}${CUSTOM_RULE}`;
 }
 
+export type DayRange = { start: number; end: number };
+
+/** 分段生成时追加的硬约束，避免模型仍按整段天数输出 */
+function buildRangeRule(range: DayRange, totalDays: number): string {
+  const length = range.end - range.start + 1;
+  return `
+
+【分段生成（硬约束）】整段行程共 ${totalDays} 天，本次只生成第 ${range.start} 天到第 ${range.end} 天（共 ${length} 天）。
+days 数组长度必须正好是 ${length} 天，dayIndex 从 ${range.start} 开始连续递增到 ${range.end}；
+不要输出该范围之外的天数，也不要重复生成过的天数。`;
+}
+
 /**
  * 单方案版系统提示：只要求生成 VARIANT_STYLES 中指定的一套。
  * 用于把「一次吐三套」拆成「三个并发请求各吐一套」，降低单次输出的时长与体积。
+ * range 存在且不是完整区间时，只生成指定天数（用于 8 天以上的长行程分段）。
  */
 export function buildVariantSystemPrompt(
   input: GenerateInput,
   style: VariantStyle,
+  range?: DayRange,
 ): string {
+  const chunkedRange =
+    range !== undefined && (range.start > 1 || range.end < input.days)
+      ? range
+      : null;
+
   const prompt = `${ROLE_PROMPT}
 
 额外要求：
@@ -120,7 +139,9 @@ export function buildVariantSystemPrompt(
 3. ${DETAIL_RULE}
 4. ${BUDGET_RULE}
 5. ${DAYS_RULE}
-6. 输出 JSON 的字段必须严格为：{"variantLabel":"${style.label}","summary":"…","days":[{"dayIndex":1,"theme":"…","timeBlocks":[{"time":"08:30","activity":"…","placeName":"…","placeCategory":"attraction","transportHint":"…","notes":"…"}]}]}，只输出这一个对象，不要包一层 variants 数组。`;
+6. 输出 JSON 的字段必须严格为：{"variantLabel":"${style.label}","summary":"…","days":[{"dayIndex":1,"theme":"…","timeBlocks":[{"time":"08:30","activity":"…","placeName":"…","placeCategory":"attraction","transportHint":"…","notes":"…"}]}]}，只输出这一个对象，不要包一层 variants 数组。${
+    chunkedRange ? buildRangeRule(chunkedRange, input.days) : ""
+  }`;
 
   return input.customRequirements?.trim()
     ? `${prompt}${CUSTOM_RULE}`
@@ -130,8 +151,14 @@ export function buildVariantSystemPrompt(
 export function buildUserPrompt(
   input: GenerateInput,
   style?: VariantStyle,
+  range?: DayRange,
 ): string {
   const scope = style ? "本方案" : "三个方案";
+  const chunked =
+    range !== undefined && (range.start > 1 || range.end < input.days);
+  const chunkLength = range ? range.end - range.start + 1 : input.days;
+  const includeArrival = !chunked || range?.start === 1;
+  const includeDeparture = !chunked || range?.end === input.days;
   const budget = BUDGET_OPTIONS.find((option) => option.value === input.budget);
   const preferences =
     input.preferences.length > 0 ? input.preferences.join("、") : "无特别偏好";
@@ -202,7 +229,11 @@ export function buildUserPrompt(
 - 出发地：${input.origin ?? "未指定"}
 - 目的地：${destinationText}
 - 出行日期：${dateRange}
-- 行程天数：${input.days} 天
+- 行程天数：${input.days} 天${
+    chunked && range
+      ? `（本次只输出第 ${range.start}–${range.end} 天，共 ${chunkLength} 天）`
+      : ""
+  }
 - 同行人数：成人 ${input.adults} 人，儿童 ${input.children} 人
 - 预算档位：${budget?.label ?? input.budget}（${budget?.hint ?? ""}）
 - 预算总额：约 ¥${input.budgetAmount}
@@ -213,7 +244,11 @@ export function buildUserPrompt(
 - 返程时间：${departureText || "未指定"}
 ${custom ? `- 用户特殊要求：${custom}` : ""}
 
-要求：${scope}的天数都为 ${input.days} 天，逐日安排具体到景点/餐厅名称，并给出每天的交通方式说明。
+要求：${
+    chunked && range
+      ? `${scope}本次只需输出第 ${range.start}–${range.end} 天共 ${chunkLength} 天（整段行程共 ${input.days} 天），逐日安排具体到景点/餐厅名称，并给出每天的交通方式说明`
+      : `${scope}的天数都为 ${input.days} 天，逐日安排具体到景点/餐厅名称，并给出每天的交通方式说明`
+  }。
 多目的地时请合理安排城市之间的移动与住宿，儿童同行时避免强度过高的路线。
 
 【本单偏好硬约束，${scope}都必须遵守】
@@ -222,12 +257,12 @@ ${custom ? `- 用户特殊要求：${custom}` : ""}
 3. 住宿安排：${stayConstraint}。
 4. 旅行关键词：${keywordConstraint}。
 ${
-  arrivalText
+  arrivalText && includeArrival
     ? `5. 抵达衔接：用户将于 ${arrivalText} 抵达目的地，第一天的第一项活动必须晚于抵达时间，抵达前不得安排景点或正餐；若抵达较晚，当天只安排入住与就近用餐。
 `
     : ""
 }${
-  departureText
+  departureText && includeDeparture
     ? `6. 返程衔接：用户将于 ${departureText} 返程，最后一天的活动必须在此时间之前结束，并预留至少 2 小时前往机场或车站。
 `
     : ""

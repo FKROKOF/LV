@@ -4,6 +4,7 @@ import {
   VARIANT_STYLES,
   buildVariantSystemPrompt,
   buildUserPrompt,
+  type DayRange,
   type GenerateInput,
   type VariantStyle,
 } from "@/lib/ai/prompt";
@@ -19,9 +20,33 @@ const DEFAULT_BASE_URL = "https://api.openai.com/v1";
  * 留 45 秒兜底：超时由本层抛出可读错误，避免撞上平台层
  * （Netlify 同步函数 60 秒上限）被直接掐断成不可解释的 502。
  */
-const REQUEST_TIMEOUT_MS = 45_000;
-/** 单套方案的最大输出；10 天左右的行程约需 4-5k tokens */
+const REQUEST_TIMEOUT_MS = 90_000;
+/** 单套方案的最大输出；分段后每段 5 天左右，8192 足够 */
 const MAX_OUTPUT_TOKENS = 8192;
+
+/**
+ * 分段生成阈值：超过该天数就把一套方案拆成多段并行生成。
+ *
+ * 线上实测：7 天单段约 35-40 秒、产出 39-47 个地点；10 天单段会同时
+ * 撞上 45 秒请求超时和 8192 tokens 输出上限（finish_reason=length）。
+ * 拆成 5 天一段后每段输出减半，两段并行，墙钟时间回到 25 秒以内。
+ */
+const CHUNK_DAYS = 5;
+const SINGLE_CALL_MAX_DAYS = 6;
+
+function buildDayChunks(days: number): DayRange[] {
+  if (days <= SINGLE_CALL_MAX_DAYS) return [{ start: 1, end: days }];
+
+  // 均分段数，避免出现「5 天 + 2 天」这类尾巴过短的切法
+  const count = Math.ceil(days / CHUNK_DAYS);
+  const size = Math.ceil(days / count);
+
+  const chunks: DayRange[] = [];
+  for (let start = 1; start <= days; start += size) {
+    chunks.push({ start, end: Math.min(days, start + size - 1) });
+  }
+  return chunks;
+}
 
 export type GenerateResult = {
   variants: TripVariant[];
@@ -57,6 +82,7 @@ function callChatCompletions(
   input: GenerateInput,
   style: VariantStyle,
   format: ResponseFormat,
+  range?: DayRange,
 ): Promise<Response> {
   return fetch(`${config.baseUrl}/chat/completions`, {
     method: "POST",
@@ -70,8 +96,8 @@ function callChatCompletions(
       temperature: 0.7,
       max_tokens: MAX_OUTPUT_TOKENS,
       messages: [
-        { role: "system", content: buildVariantSystemPrompt(input, style) },
-        { role: "user", content: buildUserPrompt(input, style) },
+        { role: "system", content: buildVariantSystemPrompt(input, style, range) },
+        { role: "user", content: buildUserPrompt(input, style, range) },
       ],
       ...(format === "none"
         ? {}
@@ -104,9 +130,10 @@ async function requestCompletion(
   input: GenerateInput,
   style: VariantStyle,
   format: ResponseFormat,
+  range?: DayRange,
 ): Promise<Response> {
   try {
-    return await callChatCompletions(config, input, style, format);
+    return await callChatCompletions(config, input, style, format, range);
   } catch (error) {
     if (isAbortError(error)) {
       throw new AiError(
@@ -155,8 +182,9 @@ async function readVariantContent(
   config: LlmConfig,
   input: GenerateInput,
   style: VariantStyle,
+  range?: DayRange,
 ): Promise<string> {
-  let response = await requestCompletion(config, input, style, "json_schema");
+  let response = await requestCompletion(config, input, style, "json_schema", range);
 
   // 仅在服务明确表示不支持 response_format 时降级；模型名等真实 400 立即失败
   for (const fallbackFormat of ["json_object", "none"] as const) {
@@ -165,7 +193,7 @@ async function readVariantContent(
     if (!isResponseFormatUnsupported(response.status, detail)) {
       throw completionHttpError(response.status, detail);
     }
-    response = await requestCompletion(config, input, style, fallbackFormat);
+    response = await requestCompletion(config, input, style, fallbackFormat, range);
   }
 
   if (!response.ok) {
@@ -196,60 +224,100 @@ async function readVariantContent(
 
 type VariantOutcome = { variant: TripVariant; retried: boolean };
 
-async function generateVariant(
+/** 生成并解析一段（整段或其中一个天数区间），格式异常重试一次 */
+async function generateSegment(
   config: LlmConfig,
   input: GenerateInput,
   style: VariantStyle,
-): Promise<VariantOutcome> {
-  const startedAt = Date.now();
-  const content = await readVariantContent(config, input, style);
+  range: DayRange,
+): Promise<{ variant: TripVariant; retried: boolean }> {
+  const expectedDays = range.end - range.start + 1;
+  const tag =
+    range.start === 1 && range.end === input.days
+      ? `方案 ${style.label}`
+      : `方案 ${style.label} 第 ${range.start}-${range.end} 天`;
+
+  const content = await readVariantContent(config, input, style, range);
 
   try {
-    const variant = parseTripVariantContent(
-      content,
-      input.days,
-      style.label,
-    );
-    console.info(
-      `[ai/generate] 方案 ${style.label} 完成，耗时 ${Date.now() - startedAt}ms`,
-    );
-    return { variant, retried: false };
+    return {
+      variant: parseTripVariantContent(content, expectedDays, style.label),
+      retried: false,
+    };
   } catch (error) {
     // 仅对格式异常重试一次；网络/鉴权等错误直接抛出
     if (!(error instanceof AiError) || error.code !== "format") throw error;
 
     console.error(
-      `[ai/generate] 方案 ${style.label} 首次解析失败，将重试一次：`,
+      `[ai/generate] ${tag} 首次解析失败，将重试一次：`,
       error.message,
       `内容尾部：${content.slice(-200)}`,
     );
 
-    const retryContent = await readVariantContent(config, input, style);
+    const retryContent = await readVariantContent(config, input, style, range);
     try {
-      const variant = parseTripVariantContent(
-        retryContent,
-        input.days,
-        style.label,
-      );
-      console.info(
-        `[ai/generate] 方案 ${style.label} 重试成功，总耗时 ${Date.now() - startedAt}ms`,
-      );
-      return { variant, retried: true };
+      return {
+        variant: parseTripVariantContent(
+          retryContent,
+          expectedDays,
+          style.label,
+        ),
+        retried: true,
+      };
     } catch (retryError) {
       if (retryError instanceof AiError && retryError.code === "format") {
         console.error(
-          `[ai/generate] 方案 ${style.label} 重试后仍解析失败：`,
+          `[ai/generate] ${tag} 重试后仍解析失败：`,
           retryError.message,
           `内容尾部：${retryContent.slice(-200)}`,
         );
         throw new AiError(
-          `方案 ${style.label} 的行程格式异常，自动重试后仍无法解析，请稍后再试`,
+          `${tag} 的行程格式异常，自动重试后仍无法解析，请稍后再试`,
           "format",
         );
       }
       throw retryError;
     }
   }
+}
+
+async function generateVariant(
+  config: LlmConfig,
+  input: GenerateInput,
+  style: VariantStyle,
+): Promise<VariantOutcome> {
+  const startedAt = Date.now();
+  const chunks = buildDayChunks(input.days);
+
+  // 短行程一次生成；长行程按天区间并行分段，再按顺序拼接
+  const outcomes = await Promise.all(
+    chunks.map((range) => generateSegment(config, input, style, range)),
+  );
+
+  const days = outcomes
+    .flatMap((outcome) => outcome.variant.days)
+    .map((day, index) => ({ ...day, dayIndex: index + 1 }));
+
+  if (days.length !== input.days) {
+    throw new AiError(
+      `方案 ${style.label} 返回 ${days.length} 天，与请求的 ${input.days} 天不一致`,
+      "format",
+    );
+  }
+
+  console.info(
+    `[ai/generate] 方案 ${style.label} 完成，${chunks.length} 段，耗时 ${Date.now() - startedAt}ms`,
+  );
+
+  return {
+    variant: {
+      variantLabel: style.label,
+      // 分段时只有第一段包含完整风格说明，取它作为整套方案的说明
+      summary: outcomes[0].variant.summary,
+      days,
+    },
+    retried: outcomes.some((outcome) => outcome.retried),
+  };
 }
 
 export async function generateItineraries(
