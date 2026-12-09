@@ -45,8 +45,9 @@ const ROUTE_COLORS: Record<string, string> = {
   car: "#FB923C",
 };
 
-// 中国国家边界（DataV 简版，仅一条国界要素），用于绘制「只保留中国」的遮罩
-const CHINA_OUTLINE_URL = "/api/geo?code=100000&full=false";
+// 中国国家边界（DataV，含国界要素），用于绘制「只保留中国」的遮罩
+// 走路径参数，避免带 query 的响应被 CDN 按路径复用（会串省）
+const CHINA_OUTLINE_URL = "/api/geo/100000";
 
 /** 世界矩形：遮罩的外环，中国边界作为孔洞挖空 */
 const WORLD_RING: [number, number][] = [

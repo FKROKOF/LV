@@ -1,0 +1,123 @@
+import { CITY_PROVINCE, findCityKey } from "@/lib/covers";
+
+/**
+ * 目的地 → 省级行政区 / 城市。
+ *
+ * 用途：用户建了「北京 2 日行程」但还没打卡时，地图也应该点亮北京，
+ * 否则拾光页会出现「护照里有北京、地图上什么都没有」的自相矛盾。
+ */
+
+/** 省级简称 → GeoJSON 标准全称（与支付宝 DataV 的 name 保持一致） */
+const PROVINCE_FULL_NAME: Record<string, string> = {
+  北京: "北京市",
+  天津: "天津市",
+  上海: "上海市",
+  重庆: "重庆市",
+  河北: "河北省",
+  山西: "山西省",
+  内蒙古: "内蒙古自治区",
+  辽宁: "辽宁省",
+  吉林: "吉林省",
+  黑龙江: "黑龙江省",
+  江苏: "江苏省",
+  浙江: "浙江省",
+  安徽: "安徽省",
+  福建: "福建省",
+  江西: "江西省",
+  山东: "山东省",
+  河南: "河南省",
+  湖北: "湖北省",
+  湖南: "湖南省",
+  广东: "广东省",
+  广西: "广西壮族自治区",
+  海南: "海南省",
+  四川: "四川省",
+  贵州: "贵州省",
+  云南: "云南省",
+  西藏: "西藏自治区",
+  陕西: "陕西省",
+  甘肃: "甘肃省",
+  青海: "青海省",
+  宁夏: "宁夏回族自治区",
+  新疆: "新疆维吾尔自治区",
+  台湾: "台湾省",
+  香港: "香港特别行政区",
+  澳门: "澳门特别行政区",
+};
+
+/** 直辖市：省级与市级同名，GeoJSON 里也是「北京市」这种单层结构 */
+const MUNICIPALITIES = new Set(["北京", "天津", "上海", "重庆"]);
+
+export function provinceFullName(short: string): string {
+  return PROVINCE_FULL_NAME[short] ?? short;
+}
+
+/**
+ * 去掉行政区划后缀，仅用于地名比对（不用于展示）。
+ *
+ * 注意顺序：先去掉「自治区 / 省 / 市」等后缀，再去掉「维吾尔 / 回族 / 壮族」
+ * 这类民族限定词。反过来写会把「新疆维吾尔自治区」整成空串，
+ * 于是新疆、广西、宁夏互相匹配（历史 bug：点新疆点亮别的省）。
+ */
+export function normalizeRegionName(name: string): string {
+  return (name ?? "")
+    .trim()
+    .replace(/(特别行政区|自治区|自治州|自治县|地区|林区|盟|省|市|县|区)$/, "")
+    .replace(/(维吾尔|回族|壮族)$/, "");
+}
+
+/** 判断两个地名是否指同一个行政区域（「北京市」==「北京」） */
+export function isSameRegion(a: string, b: string): boolean {
+  if (!a || !b) return false;
+  if (a === b) return true;
+  const left = normalizeRegionName(a);
+  const right = normalizeRegionName(b);
+  // 归一化后为空说明原名只有后缀，不能拿来互相匹配
+  if (!left || !right) return false;
+  if (left === right) return true;
+
+  // 「大理」↔「大理白族自治州」、「伊犁」↔「伊犁哈萨克自治州」
+  // 只在同省内比对，前缀匹配不会跨省误配
+  const [short, long] = left.length <= right.length ? [left, right] : [right, left];
+  return short.length >= 2 && long.startsWith(short);
+}
+
+export type DestinationRegion = {
+  /** 省级行政区全称，如「北京市」「新疆维吾尔自治区」 */
+  province: string;
+  /** 城市名（不带行政后缀的短名），如「北京」「乌鲁木齐」 */
+  city: string;
+};
+
+const SEPARATORS = /[、,，/|｜·・\-—~～]/;
+
+/**
+ * 解析行程目的地。
+ * 支持「北京」「北京市」「杭州西湖风景名胜区」「北京市人民政府(旧址)」等写法，
+ * 也支持一个字符串里写多个目的地（取第一个能识别的）。
+ */
+export function resolveDestinationRegion(
+  destination: string | null | undefined,
+): DestinationRegion | null {
+  if (!destination) return null;
+  const normalized = destination.replace(/\s+/g, "").trim();
+  if (!normalized) return null;
+
+  const targets = [normalized, ...normalized.split(SEPARATORS).filter(Boolean)];
+
+  for (const target of targets) {
+    const key = findCityKey(target);
+    if (!key) continue;
+
+    // 城市本身可能就是一个省名（如「新疆」「云南」）
+    const provinceShort = CITY_PROVINCE[key] ?? key;
+    if (!PROVINCE_FULL_NAME[provinceShort]) continue;
+
+    return {
+      province: provinceFullName(provinceShort),
+      city: MUNICIPALITIES.has(key) ? `${key}市` : key,
+    };
+  }
+
+  return null;
+}

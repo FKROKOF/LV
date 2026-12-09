@@ -6,6 +6,7 @@
 
 import { useEffect, useMemo, useRef, useState } from "react";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import { isSameRegion } from "@/lib/region";
 
 /**
  * 点亮地图（ECharts）
@@ -33,6 +34,9 @@ type RegionVisit = {
   cities: CityVisit[];
 };
 
+/**
+ * 省份 adcode（GeoJSON 标准省名 → 行政区划代码）
+ */
 const PROVINCE_ADCODES: Record<string, string> = {
   北京市: "110000", 天津市: "120000", 河北省: "130000", 山西省: "140000",
   内蒙古自治区: "150000", 辽宁省: "210000", 吉林省: "220000", 黑龙江省: "230000",
@@ -49,22 +53,13 @@ function provinceAdcode(name: string): string | null {
   return PROVINCE_ADCODES[name] ?? null;
 }
 
-function stripAdminSuffix(s: string): string {
-  return s.replace(
-    /省|市|自治区|特别行政区|壮族|回族|维吾尔|地区|自治州|盟|林区|县|区/g,
-    "",
-  );
-}
-
 /** 取出某个省份下的城市打卡明细（阶段二数据过滤） */
-function collectCities(
+export function collectCities(
   regions: RegionVisit[],
   provinceName: string,
 ): CityVisit[] {
   const region = regions.find(
-    (r) =>
-      r.name === provinceName ||
-      stripAdminSuffix(r.name) === stripAdminSuffix(provinceName),
+    (r) => r.name === provinceName || isSameRegion(r.name, provinceName),
   );
   return region?.cities ?? [];
 }
@@ -140,17 +135,9 @@ export function EchartsFootprintMap({
   const echartsRef = useRef<any>(null);
   const geoJsonRef = useRef<any>(null);
 
-  // 省份数据
-  const fallbackProvinces: ProvinceVisit[] = [
-    { name: "四川省", adcode: "510000", count: 3 },
-    { name: "重庆市", adcode: "500000", count: 2 },
-    { name: "上海市", adcode: "310000", count: 1 },
-    { name: "北京市", adcode: "110000", count: 2 },
-    { name: "云南省", adcode: "530000", count: 2 },
-  ];
-  const provinces = (
-    visitedProvinces.length > 0 ? visitedProvinces : fallbackProvinces
-  ).map(
+  // 省份数据：只使用真实打卡 / 行程聚合出来的省份。
+  // 这里绝不能塞「示例省份」——否则用户没去过的地方也会被点亮。
+  const provinces = visitedProvinces.map(
     (p) =>
       ({ ...p, adcode: p.adcode ?? provinceAdcode(p.name) }) as ProvinceVisit,
   );
@@ -159,10 +146,34 @@ export function EchartsFootprintMap({
   const dataRef = useRef({ provinces, visitedRegions });
   dataRef.current = { provinces, visitedRegions };
 
-  const topProvince = useMemo(() => {
-    if (provinces.length === 0) return null;
-    return provinces.reduce((a, b) => (b.count ?? 0) > (a.count ?? 0) ? b : a);
-  }, [provinces]);
+  /**
+   * 数据内容签名：props 里的数组每次渲染都是新引用，
+   * 直接放进依赖会导致无限重绘，这里按内容比较。
+   */
+  const dataSignature = useMemo(() => {
+    const p = visitedProvinces
+      .map((item) => `${item.name}:${item.count ?? 0}`)
+      .sort()
+      .join("|");
+    const r = visitedRegions
+      .map(
+        (item) =>
+          `${item.name}:${item.count}:${item.cities
+            .map((city) => `${city.name}#${city.count}`)
+            .sort()
+            .join(",")}`,
+      )
+      .sort()
+      .join("|");
+    return `${p}__${r}`;
+  }, [visitedProvinces, visitedRegions]);
+
+  /** 当前所在层级，供数据变化后原地重绘使用 */
+  const levelRef = useRef<{ level: Level; mapName: string; province: string }>({
+    level: "country",
+    mapName: "china-footprints",
+    province: "",
+  });
 
   // 阶段一：useEffect 内才 import echarts + init
   useEffect(() => {
@@ -189,12 +200,10 @@ export function EchartsFootprintMap({
 
         setMounted(true);
 
-        // 4) 默认进入打卡最多的省份的市级视图；没有打卡则显示全国省份
-        if (topProvince?.adcode) {
-          await drillDown(topProvince.adcode, topProvince.name);
-        } else {
-          await showCountry();
-        }
+        // 4) 默认停在「全国」视图，用户点哪个省再下钻。
+        //    以前会自动进入打卡最多省份的市级视图，导致一进来看到的
+        //    不是全国地图，很容易误以为是点错了省。
+        await showCountry();
       } catch (e: any) {
         if (!cancelled) {
           // eslint-disable-next-line no-console
@@ -221,11 +230,14 @@ export function EchartsFootprintMap({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
-  /** 拉取 GeoJSON（走本地 /api/geo 代理，带缓存） */
+  /** 拉取 GeoJSON（走本地 /api/geo/{code} 代理，路径唯一不会被缓存串省） */
   async function fetchGeo(code: string): Promise<any> {
-    const r = await fetch(`/api/geo?code=${code}`);
+    const r = await fetch(`/api/geo/${code}`);
     if (!r.ok) throw new Error(`GeoJSON 请求失败：HTTP ${r.status}`);
-    return r.json();
+    const json = await r.json();
+    // 二次校验：拿到的必须是本行政区划的数据，否则宁可报错也别画错地图
+    if (!json?.features?.length) throw new Error("地图数据为空");
+    return json;
   }
 
   /** 统一渲染入口：注册地图 → 计算本级数据 → setOption → 绑定点击 */
@@ -241,6 +253,7 @@ export function EchartsFootprintMap({
 
     echarts.registerMap(nextMapName, json);
     geoJsonRef.current = json;
+    levelRef.current = { level: nextLevel, mapName: nextMapName, province: provinceName };
     setLevel(nextLevel);
     setCurrentProvinceName(provinceName);
     setProvinceNames(
@@ -272,8 +285,7 @@ export function EchartsFootprintMap({
       const feature = (geoJsonRef.current?.features ?? []).find(
         (f: any) =>
           f?.properties?.name === clickedName ||
-          stripAdminSuffix(f?.properties?.name ?? "") ===
-            stripAdminSuffix(clickedName),
+          isSameRegion(f?.properties?.name ?? "", clickedName),
       );
       const adcode = feature?.properties?.adcode;
       if (!adcode) return;
@@ -327,6 +339,25 @@ export function EchartsFootprintMap({
     void showCountry();
   }
 
+  // 打卡数据变化（新增打卡 / 新行程）后原地重绘当前层级，不用刷新页面
+  useEffect(() => {
+    const chart = chartRef.current;
+    const echarts = echartsRef.current;
+    const geoJson = geoJsonRef.current;
+    if (!chart || !echarts || !geoJson) return;
+
+    const { level: currentLevel, mapName, province } = levelRef.current;
+    const visits =
+      currentLevel === "country"
+        ? dataRef.current.provinces
+        : collectCities(dataRef.current.visitedRegions, province);
+    chart.setOption(
+      buildOption(geoJson, mapName, currentLevel, visits, echarts),
+      true,
+    );
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [dataSignature]);
+
   // SSR 最终防线（双保险）
   if (!isClient) return null;
 
@@ -334,7 +365,9 @@ export function EchartsFootprintMap({
   // 省级视图 = 该省的市级地图（绿色发光）
   const isCityView = level === "province";
   const titleBadge = isNational
-    ? `${provinces.length} 个省份去过`
+    ? provinces.length > 0
+      ? `${provinces.length} 个省份去过`
+      : "还没有点亮任何省份"
     : `${currentProvinceName || "省级"} · 市级视图`;
 
   return (
@@ -400,6 +433,15 @@ export function EchartsFootprintMap({
             </div>
           ) : null}
 
+          {/* 没有任何足迹时给出引导，而不是点亮一片假省份 */}
+          {mounted && !loading && !error && isNational && provinces.length === 0 ? (
+            <div className="pointer-events-none absolute inset-x-0 top-1/2 z-10 flex -translate-y-1/2 justify-center px-6">
+              <p className="rounded-full border border-slate-600/60 bg-[#0B1220]/85 px-4 py-2 text-center text-xs text-slate-300 backdrop-blur">
+                还没有足迹 · 点任意省份可以浏览，去过的地方会自动点亮
+              </p>
+            </div>
+          ) : null}
+
           {/* 图例 */}
           {mounted && !loading && !error ? (
             <div className="pointer-events-none absolute bottom-3 right-3 z-10 rounded-lg bg-[#0B1220]/75 px-3 py-2 text-[11px] text-slate-300 backdrop-blur">
@@ -432,7 +474,7 @@ export function EchartsFootprintMap({
 // ============================================================
 // buildOption：阶段二数据匹配 + 阶段三绿色发光
 // ============================================================
-function buildOption(
+export function buildOption(
   geoJson: any,
   mapName: string,
   level: Level,
@@ -448,11 +490,10 @@ function buildOption(
   // 与数据库里的短地名（如「哈尔滨」）按去后缀规则匹配
   const mapData = features.map((f: any) => {
     const featureName: string = f.properties?.name ?? "";
-    const strippedFeature = stripAdminSuffix(featureName);
 
     const match =
       visits.find((v: any) => v.name === featureName) ??
-      visits.find((v: any) => stripAdminSuffix(v?.name ?? "") === strippedFeature);
+      visits.find((v: any) => isSameRegion(v?.name ?? "", featureName));
 
     const value = Number(match?.count ?? match?.value ?? 0) || 0;
     const { lng, lat } = parseCenter(f.properties);
@@ -474,9 +515,7 @@ function buildOption(
   }));
 
   // 调试：市级视图时打印最终数据，确认只有真正去过的市才被点亮
-  if (isCityView) {
-    // eslint-disable-next-line no-console
-    console.log("[ECharts 市级下钻] series.data =", seriesData);
+  if (isCityView && process.env.NODE_ENV !== "production") {
     // eslint-disable-next-line no-console
     console.log(
       `[ECharts 市级下钻] 共 ${seriesData.length} 个市 → 点亮 ${
@@ -493,6 +532,13 @@ function buildOption(
   // geo.regions：只给「去过的市」上绿色渐变 + 光晕
   const regions = litRegions.map((d: any) => ({
     name: d.name,
+    label: {
+      // 全国视图只标注去过的省份，避免 30+ 个省名挤在一起错位重叠
+      show: true,
+      color: "#ffe4c4",
+      fontSize: isCityView ? 11 : 10,
+      fontWeight: 600,
+    },
     itemStyle: {
       areaColor: theme.visitedGradient,
       borderColor: theme.borderVisited,
@@ -550,7 +596,8 @@ function buildOption(
       zoom: isCityView ? 1.15 : 1,
       scaleLimit: { min: 0.8, max: 10 },
       label: {
-        show: true,
+        // 市级视图标注所有市；全国视图只标注去过的省（见 geo.regions）
+        show: isCityView,
         color: "#64748b",
         fontSize: isCityView ? 10 : 11,
       },

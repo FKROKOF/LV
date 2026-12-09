@@ -7,6 +7,7 @@ import { prisma } from "@/lib/prisma";
 import { formatDate } from "@/lib/format";
 import { loadTicketViews } from "@/lib/tickets-data";
 import { cityHash } from "@/lib/tickets";
+import { resolveDestinationRegion } from "@/lib/region";
 import { Button } from "@/components/ui/button";
 import { FootprintsMoments } from "@/components/footprints/footprints-moments";
 import { PageBackdrop } from "@/components/layout/page-backdrop";
@@ -32,6 +33,19 @@ function geoKey(lat: number, lng: number) {
 }
 
 function parsePhotos(raw: string): string[] {
+  try {
+    const parsed = JSON.parse(raw);
+    return Array.isArray(parsed)
+      ? parsed.filter((item): item is string => typeof item === "string")
+      : [];
+  } catch {
+    return [];
+  }
+}
+
+/** 行程可填写多个目的地，存的是 JSON 数组字符串 */
+function parseDestinationList(raw: string | null | undefined): string[] {
+  if (!raw) return [];
   try {
     const parsed = JSON.parse(raw);
     return Array.isArray(parsed)
@@ -96,7 +110,18 @@ export default async function FootprintsPage({
     }),
     prisma.trip.findMany({
       where: { userId: session.user.id },
-      select: { id: true, distance: true, transportMode: true },
+      orderBy: { createdAt: "asc" },
+      select: {
+        id: true,
+        title: true,
+        destination: true,
+        destinations: true,
+        origin: true,
+        startDate: true,
+        createdAt: true,
+        distance: true,
+        transportMode: true,
+      },
     }),
   ]);
 
@@ -232,8 +257,6 @@ export default async function FootprintsPage({
     .filter((trip) => activeTripIds.has(trip.id))
     .reduce((sum, trip) => sum + trip.distance, 0);
 
-  const provinces = tally(checkIns.map((item) => item.province || "未标注省份"));
-
   // 按省份聚合市级打卡明细（传递给 ECharts 点亮地图做市级下钻用）
   const cityTallyByProvince = new Map<string, Map<string, number>>();
   for (const item of checkIns) {
@@ -247,7 +270,46 @@ export default async function FootprintsPage({
     }
     cityMap.set(city, (cityMap.get(city) ?? 0) + 1);
   }
-  const provincesWithCities = provinces.map((p) => {
+
+  /** 打卡聚合出的省份统计（未标注省份的打卡单独计数，不参与地图点亮） */
+  const provinces = tally(checkIns.map((item) => item.province || "未标注省份"));
+
+  /**
+   * 行程目的地也计入「去过」：用户建了北京行程却还没打卡时，
+   * 地图上应该有北京，而不是一片空白（之前只有打卡才点亮）。
+   * 只补充没有打卡记录的省份 / 城市，避免和打卡重复计数。
+   */
+  const provinceCount = new Map<string, number>(
+    provinces.map((item) => [item.label, item.count] as [string, number]),
+  );
+  for (const trip of trips) {
+    const candidates = [
+      trip.destination,
+      ...parseDestinationList(trip.destinations),
+    ];
+    for (const candidate of candidates) {
+      const region = resolveDestinationRegion(candidate);
+      if (!region) continue;
+
+      if (!provinceCount.has(region.province)) {
+        provinceCount.set(region.province, 1);
+      }
+
+      let cityMap = cityTallyByProvince.get(region.province);
+      if (!cityMap) {
+        cityMap = new Map();
+        cityTallyByProvince.set(region.province, cityMap);
+      }
+      if (!cityMap.has(region.city)) cityMap.set(region.city, 1);
+    }
+  }
+
+  const provinceList = Array.from(provinceCount, ([label, count]) => ({
+    label,
+    count,
+  })).sort((a, b) => b.count - a.count);
+
+  const provincesWithCities = provinceList.map((p) => {
     const cityMap = cityTallyByProvince.get(p.label);
     const cities = cityMap
       ? Array.from(cityMap, ([name, count]) => ({ name, count })).sort(
@@ -266,23 +328,12 @@ export default async function FootprintsPage({
   const tickets = await loadTicketViews(session.user.id);
 
   // 护照证件栏与印章：以行程创建时填写的目的地 / 出发地 / 日期为准
-  const [account, tripRows] = await Promise.all([
-    prisma.user.findUnique({
-      where: { id: session.user.id },
-      select: { nickname: true, avatarStyle: true, createdAt: true },
-    }),
-    prisma.trip.findMany({
-      where: { userId: session.user.id },
-      orderBy: { createdAt: "asc" },
-      select: {
-        id: true,
-        destination: true,
-        origin: true,
-        startDate: true,
-        createdAt: true,
-      },
-    }),
-  ]);
+  const account = await prisma.user.findUnique({
+    where: { id: session.user.id },
+    select: { nickname: true, avatarStyle: true, createdAt: true },
+  });
+  // 复用上面已经查过的行程（含 destination / origin / startDate）
+  const tripRows = trips;
 
   const stripCitySuffix = (value: string) =>
     value.trim().replace(/(特别行政区|自治区|省|市)$/, "");
@@ -441,7 +492,7 @@ export default async function FootprintsPage({
         }}
         progress={{
           total: checkIns.length,
-          provinces,
+          provinces: provinceList,
           countries,
           years,
         }}

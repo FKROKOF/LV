@@ -313,67 +313,9 @@ function calculatePhotoPositions(
 const GRAIN_TEXTURE =
   "url(\"data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='140' height='140'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.9' numOctaves='3' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='140' height='140' filter='url(%23n)'/%3E%3C/svg%3E\")";
 
-// ============================================================
-// Mock 数据（5 张假照片 / 假坐标）—— 无真实数据时自动启用
-// ============================================================
-const MOCK_PLACES: FootprintPlace[] = [
-  {
-    id: "mock-harbin",
-    name: "哈尔滨",
-    lat: 45.8,
-    lng: 126.53,
-    city: "哈尔滨市",
-    tripId: "mock-1",
-    tripTitle: "北国冬日",
-    transportMode: "plane",
-    dateLabel: "2025-01-06",
-    notes: [],
-    photoKeys: ["/memories/hongyadong.jpg"],
-    photoCount: 1,
-  },
-  {
-    id: "mock-hangzhou",
-    name: "杭州",
-    lat: 30.28,
-    lng: 120.15,
-    city: "杭州市",
-    tripId: "mock-2",
-    tripTitle: "江南慢行",
-    transportMode: "train",
-    dateLabel: "2025-04-12",
-    notes: [],
-    photoKeys: ["/memories/jiefangbei.jpg"],
-    photoCount: 1,
-  },
-  {
-    id: "mock-chongqing",
-    name: "重庆",
-    lat: 29.56,
-    lng: 106.55,
-    city: "重庆市",
-    tripId: "mock-3",
-    tripTitle: "山城烟火",
-    transportMode: "train",
-    dateLabel: "2025-05-20",
-    notes: [],
-    photoKeys: ["/memories/hongyadong-detail.jpg", "/memories/wanzam-noodles.jpg"],
-    photoCount: 2,
-  },
-  {
-    id: "mock-guangzhou",
-    name: "广州",
-    lat: 23.13,
-    lng: 113.27,
-    city: "广州市",
-    tripId: "mock-4",
-    tripTitle: "岭南早茶",
-    transportMode: "car",
-    dateLabel: "2025-09-01",
-    notes: [],
-    photoKeys: ["/memories/nanshan-night.jpg"],
-    photoCount: 1,
-  },
-];
+// 说明：这里刻意不保留任何「示例照片 / 假坐标」。
+// 地图只应该反映用户真实走过的足迹，没有数据时展示空状态，
+// 否则用户会看到自己没去过的城市被点亮（历史 bug）。
 
 // ============================================================
 // GeoJSON 类型与加载
@@ -396,7 +338,9 @@ async function fetchGeo(code: string): Promise<ChinaOutline | null> {
   const cached = geoCache.get(code);
   if (cached) return cached;
   try {
-    const res = await fetch(`/api/geo?code=${code}`);
+    // 走路径参数而不是 ?code=，避免带 query 的响应在 CDN 上被按路径复用（会串省）
+    const res = await fetch(`/api/geo/${code}`);
+
     if (!res.ok) return null;
     const data = (await res.json()) as ChinaOutline;
     geoCache.set(code, data);
@@ -568,7 +512,7 @@ export function TravelMemoryBoard({
   height = 600,
   maxOnMobile = 6,
 }: {
-  /** 真实打卡数据；为空时自动使用 5 张假照片的 Mock 数据 */
+  /** 真实打卡数据（为空时展示空状态，不再回退到示例数据） */
   places?: FootprintPlace[];
   active?: boolean;
   onSelect?: (place: FootprintPlace) => void;
@@ -694,8 +638,11 @@ export function TravelMemoryBoard({
     };
   }, []);
 
-  const source = places && places.length > 0 ? places : MOCK_PLACES;
-  const usingMock = !(places && places.length > 0);
+  const source = useMemo<FootprintPlace[]>(
+    () => (places ?? []).filter((place) => Number.isFinite(place.lat) && Number.isFinite(place.lng)),
+    [places],
+  );
+  const isEmpty = source.length === 0;
 
   // 下钻到省市后，照片墙只保留该区域内的地点，跟随当前地图层级
   const visibleSource = useMemo(() => {
@@ -1091,8 +1038,8 @@ export function TravelMemoryBoard({
         <div className="flex items-center gap-2 text-base font-semibold text-[#6b4f22]">
           旅行线索墙
           <span className="rounded-full bg-[#e0d3b3] px-2 py-0.5 text-[11px] font-normal text-[#8a6d3b]">
-            {usingMock
-              ? "示例预览"
+            {isEmpty
+              ? "还没有打卡足迹"
               : `${nodes.length} 个地点 · ${totalPhotos} 张照片`}
           </span>
         </div>
@@ -1375,6 +1322,15 @@ export function TravelMemoryBoard({
           <div className="pointer-events-none absolute inset-x-0 bottom-12 z-50 flex justify-center">
             <span className="rounded-full bg-white/85 px-3 py-1 text-[11px] text-[#8a6d3b] shadow-sm backdrop-blur">
               {trail[trail.length - 1]?.name ?? "该区域"}还没有照片，点「返回」看看其他足迹
+            </span>
+          </div>
+        ) : null}
+
+        {/* 全新账号：没有任何打卡，给出明确引导而不是塞示例照片 */}
+        {!loading && isEmpty ? (
+          <div className="pointer-events-none absolute inset-x-0 top-1/2 z-50 flex -translate-y-1/2 justify-center px-6">
+            <span className="rounded-full border border-[#d9c9a3] bg-white/90 px-4 py-2 text-center text-[12px] text-[#8a6d3b] shadow-sm backdrop-blur">
+              还没有打卡记录 · 去行程里打卡，这里才会亮起你的第一站
             </span>
           </div>
         ) : null}

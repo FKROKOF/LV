@@ -84,7 +84,7 @@ const PROVINCE_COVERS: Record<string, string> = {
 };
 
 /** 城市 → 所属省级行政区（覆盖全国地级及以上城市） */
-const CITY_PROVINCE: Record<string, string> = {
+export const CITY_PROVINCE: Record<string, string> = {
   // 直辖市
   北京: "北京",
   上海: "上海",
@@ -498,7 +498,7 @@ function stripAdminSuffix(value: string) {
   return next;
 }
 
-function findCityKey(input: string): string | null {
+export function findCityKey(input: string): string | null {
   const candidates = new Set([input, stripAdminSuffix(input)]);
 
   for (const key of Object.keys(CITY_COVERS)) {
