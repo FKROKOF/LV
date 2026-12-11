@@ -514,19 +514,6 @@ export function buildOption(
     adcode: d.adcode,
   }));
 
-  // 调试：市级视图时打印最终数据，确认只有真正去过的市才被点亮
-  if (isCityView && process.env.NODE_ENV !== "production") {
-    // eslint-disable-next-line no-console
-    console.log(
-      `[ECharts 市级下钻] 共 ${seriesData.length} 个市 → 点亮 ${
-        seriesData.filter((d: any) => d.value > 0).length
-      } 个: ${seriesData
-        .filter((d: any) => d.value > 0)
-        .map((d: any) => `${d.name}(${d.value})`)
-        .join(", ")}`,
-    );
-  }
-
   const litRegions = mapData.filter((d: any) => d.value > 0);
 
   // geo.regions：只给「去过的市」上绿色渐变 + 光晕

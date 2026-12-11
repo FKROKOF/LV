@@ -22,5 +22,10 @@ export async function PATCH(request: Request) {
     select: { avatarStyle: true },
   });
 
+  // 切回预设风格后，之前上传的图片就没用了，顺手清掉避免占库
+  await prisma.avatarImage
+    .deleteMany({ where: { userId: session.user.id } })
+    .catch(() => undefined);
+
   return NextResponse.json(user);
 }

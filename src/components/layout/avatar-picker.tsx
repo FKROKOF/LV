@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import { useSession } from "next-auth/react";
 import { Camera, Check, Loader2 } from "lucide-react";
@@ -8,6 +8,7 @@ import { toast } from "sonner";
 import { AVATAR_STYLES, getAvatarStyle } from "@/lib/avatars";
 import { cn } from "@/lib/utils";
 import { Avatar, AvatarFallback } from "@/components/ui/avatar";
+import { AvatarFace } from "@/components/ui/avatar-face";
 import { Button } from "@/components/ui/button";
 import {
   Dialog,
@@ -31,8 +32,63 @@ export function AvatarPicker({
   const [open, setOpen] = useState(false);
   const [current, setCurrent] = useState(avatarStyle);
   const [pending, setPending] = useState<string | null>(null);
+  const [uploading, setUploading] = useState(false);
+  const fileInputRef = useRef<HTMLInputElement>(null);
 
   const active = getAvatarStyle(current);
+
+  async function handleFiles(event: React.ChangeEvent<HTMLInputElement>) {
+    const file = event.target.files?.[0];
+    event.target.value = "";
+    if (!file) return;
+    if (!file.type.startsWith("image/")) {
+      toast.error("请选择图片文件");
+      return;
+    }
+
+    setUploading(true);
+    try {
+      // 头像不需要原图：压到 320px，约 20-40KB，存库也轻
+      const { default: imageCompression } = await import(
+        "browser-image-compression"
+      );
+      const compressed = await imageCompression(file, {
+        maxWidthOrHeight: 320,
+        maxSizeMB: 0.15,
+        fileType: "image/jpeg",
+        useWebWorker: true,
+      });
+      const dataUrl = await new Promise<string>((resolve, reject) => {
+        const reader = new FileReader();
+        reader.onload = () => resolve(String(reader.result ?? ""));
+        reader.onerror = () => reject(new Error("读取图片失败"));
+        reader.readAsDataURL(compressed);
+      });
+
+      const response = await fetch("/api/user/avatar/image", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ dataUrl }),
+      });
+      const data = (await response.json().catch(() => null)) as {
+        avatarStyle?: string;
+        error?: string;
+      } | null;
+      if (!response.ok || !data?.avatarStyle) {
+        throw new Error(data?.error ?? "头像上传失败");
+      }
+
+      setCurrent(data.avatarStyle);
+      await update({ avatarStyle: data.avatarStyle });
+      toast.success("头像已更新");
+      setOpen(false);
+      router.refresh();
+    } catch (error) {
+      toast.error(error instanceof Error ? error.message : "头像上传失败");
+    } finally {
+      setUploading(false);
+    }
+  }
 
   async function chooseAvatar(styleId: string) {
     if (styleId === current || pending) return;
@@ -80,7 +136,7 @@ export function AvatarPicker({
                   : "text-base text-white",
               )}
             >
-              {active.emoji}
+              <AvatarFace avatar={active} />
             </AvatarFallback>
           </Avatar>
         </button>
@@ -133,21 +189,39 @@ export function AvatarPicker({
           })}
         </div>
 
-        {/* 预留：未来通过 Capacitor 接入系统相册上传头像 */}
-        <div className="mt-3 flex items-center gap-3 rounded-xl border border-dashed p-3 opacity-80">
+        {/* 从相册上传自定义头像 */}
+        <input
+          ref={fileInputRef}
+          type="file"
+          accept="image/*"
+          className="hidden"
+          onChange={handleFiles}
+        />
+        <button
+          type="button"
+          onClick={() => fileInputRef.current?.click()}
+          disabled={uploading || Boolean(pending)}
+          className="mt-3 flex w-full items-center gap-3 rounded-xl border border-dashed p-3 text-left transition hover:border-primary/40 hover:bg-primary/5 disabled:cursor-not-allowed disabled:opacity-60"
+        >
           <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-lg bg-secondary text-muted-foreground">
-            <Camera className="h-4 w-4" />
+            {uploading ? (
+              <Loader2 className="h-4 w-4 animate-spin" />
+            ) : (
+              <Camera className="h-4 w-4" />
+            )}
           </span>
           <span className="min-w-0 flex-1">
-            <span className="block text-sm font-medium">从系统相册上传</span>
+            <span className="block text-sm font-medium">
+              {uploading ? "正在上传…" : "从相册上传照片"}
+            </span>
             <span className="mt-0.5 block text-xs text-muted-foreground">
-              App 版本将支持选择本机照片作为头像
+              支持 JPG / PNG / WebP，会自动压缩后保存
             </span>
           </span>
           <span className="shrink-0 rounded-full bg-secondary px-2 py-0.5 text-[10px] text-muted-foreground">
-            即将支持
+            {uploading ? "处理中" : "可选"}
           </span>
-        </div>
+        </button>
       </DialogContent>
     </Dialog>
   );

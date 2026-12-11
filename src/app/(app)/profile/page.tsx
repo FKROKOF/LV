@@ -19,6 +19,8 @@ export default async function ProfilePage() {
       nickname: true,
       bio: true,
       avatarStyle: true,
+      contactEmail: true,
+      contactPhone: true,
     },
   });
   if (!user) redirect("/login");
@@ -55,6 +57,8 @@ export default async function ProfilePage() {
         bio={user.bio ?? ""}
         account={maskAccount(user.phone ?? user.email)}
         avatarStyle={user.avatarStyle}
+        contactEmail={user.contactEmail ?? ""}
+        contactPhone={user.contactPhone ?? ""}
         stats={{ cities, photos, trips: completedTrips }}
         version={pkg.version}
       />

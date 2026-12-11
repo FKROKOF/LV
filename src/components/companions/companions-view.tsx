@@ -5,7 +5,6 @@ import { useRouter } from "next/navigation";
 import {
   Copy,
   RefreshCw,
-  ScanLine,
   Search,
   UserPlus,
 } from "lucide-react";
@@ -19,6 +18,7 @@ import {
   TabsTrigger,
 } from "@/components/ui/tabs";
 import { getAvatarStyle } from "@/lib/avatars";
+import { AvatarFace } from "@/components/ui/avatar-face";
 import { cn } from "@/lib/utils";
 import type {
   CompanionGroup,
@@ -290,14 +290,6 @@ export function CompanionsView({
             <button
               type="button"
               className={ICON_BUTTON}
-              aria-label="扫一扫"
-              onClick={() => toast.info("扫一扫即将上线")}
-            >
-              <ScanLine className="h-4 w-4" />
-            </button>
-            <button
-              type="button"
-              className={ICON_BUTTON}
               aria-label="添加好友"
               onClick={() => {
                 document.getElementById("companions-search")?.focus();
@@ -369,7 +361,7 @@ export function CompanionsView({
                           avatar.gradient,
                         )}
                       >
-                        {avatar.emoji}
+                        <AvatarFace avatar={avatar} />
                       </span>
                       <div className="min-w-0 flex-1">
                         <p className="truncate text-sm font-medium text-foreground">

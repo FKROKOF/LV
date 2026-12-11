@@ -722,9 +722,6 @@ export function TravelMemoryBoard({
 
   /** 所有打卡锚点的屏幕像素坐标；阶段二的放射状散落算法直接读取 */
   const [screenAnchors, setScreenAnchors] = useState<ScatterAnchor[]>([]);
-  const anchorLogRef = useRef<{ scale: number; x: number; y: number } | null>(
-    null,
-  );
 
   // 缩放 / 拖拽是高频操作：50ms 防抖后再换算坐标并写入 State
   useEffect(() => {
@@ -742,19 +739,6 @@ export function TravelMemoryBoard({
         ...toScreenPoint(item.place.lng, item.place.lat),
       }));
       setScreenAnchors(anchors);
-
-      // 固定参考点（北京）：打印缩放前后的像素坐标，便于核对换算是否准确
-      const sample = toScreenPoint(116.404, 39.915);
-      const previous = anchorLogRef.current;
-      if (process.env.NODE_ENV !== "production") {
-        console.log(
-          `[线索墙] convertToPixel(116.404, 39.915) 北京：` +
-            `scale ${previous ? previous.scale.toFixed(2) : "初始"} → ${view.scale.toFixed(2)}，` +
-            `屏幕坐标 ${previous ? `(${previous.x.toFixed(1)}, ${previous.y.toFixed(1)})` : "—"} → ` +
-            `(${sample.x.toFixed(1)}, ${sample.y.toFixed(1)})`,
-        );
-      }
-      anchorLogRef.current = { scale: view.scale, x: sample.x, y: sample.y };
     }, 50);
     return () => window.clearTimeout(timer);
   }, [ready, photoItems, view, toScreenPoint]);

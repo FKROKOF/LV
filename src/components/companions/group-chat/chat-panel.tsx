@@ -1,11 +1,12 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
-import { MessageCircleMore, Send, Smile, Plus } from "lucide-react";
+import { MessageCircleMore, Send } from "lucide-react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { getAvatarStyle } from "@/lib/avatars";
+import { AvatarFace } from "@/components/ui/avatar-face";
 import { cn } from "@/lib/utils";
 import { formatRelativeTime } from "@/lib/format";
 
@@ -96,16 +97,6 @@ export function ChatPanel({
         className="sticky bottom-0 border-t border-border/60 bg-card/80 px-3 py-2 backdrop-blur-xl"
       >
         <div className="flex items-center gap-2">
-          <Button
-            type="button"
-            variant="ghost"
-            size="icon"
-            className="h-9 w-9 shrink-0 rounded-full text-muted-foreground hover:text-foreground"
-            aria-label="表情"
-            onClick={() => toast.info("表情面板即将上线")}
-          >
-            <Smile className="h-5 w-5" />
-          </Button>
           <Input
             type="text"
             value={input}
@@ -116,16 +107,6 @@ export function ChatPanel({
             disabled={sending}
             className="h-10 flex-1 rounded-full border-border/70 bg-card text-sm shadow-none"
           />
-          <Button
-            type="button"
-            variant="ghost"
-            size="icon"
-            className="h-9 w-9 shrink-0 rounded-full text-muted-foreground hover:text-foreground"
-            aria-label="更多"
-            onClick={() => toast.info("更多能力即将上线")}
-          >
-            <Plus className="h-5 w-5" />
-          </Button>
           <Button
             type="submit"
             size="icon"
@@ -184,7 +165,7 @@ function Bubble({ msg }: { msg: ChatMessage }) {
           avatar.gradient,
         )}
       >
-        {avatar.emoji}
+        <AvatarFace avatar={avatar} />
       </span>
       <div className={cn("flex min-w-0 max-w-[75%] flex-col", mine ? "items-end" : "items-start")}>
         {!mine ? (

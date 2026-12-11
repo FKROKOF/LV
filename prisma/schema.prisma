@@ -30,11 +30,17 @@ model User {
   // 密码找回私密问题（注册时可选设置）
   securityQuestion  String?
   securityAnswerHash String?
+  // 绑定联系方式（仅用于展示与通知，不参与登录；当前为本地测试流程，不发验证码）
+  contactEmail String?
+  contactPhone String?
   createdAt    DateTime @default(now())
 
   trips       Trip[]
   checkIns    CheckIn[]
   cityTickets CityTicket[]
+
+  /** 自定义头像图片（用户从相册上传时才有） */
+  avatarImage AvatarImage?
 
   ownedGroups         TripGroup[]   @relation("TripGroupOwner")
   groupMemberships    GroupMember[]
@@ -149,6 +155,16 @@ model CheckIn {
 
   @@index([userId, visitDate])
   @@index([tripId, visitDate])
+}
+
+// 自定义头像：单独建表，避免 User 的常规查询（列表、聊天）带出图片二进制
+model AvatarImage {
+  userId    String   @id
+  mime      String
+  data      Bytes
+  updatedAt DateTime @updatedAt
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
 }
 
 // 城市票根：只保存用户为该城市写下的专属备注，行程统计由 CheckIn 实时聚合

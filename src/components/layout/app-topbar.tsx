@@ -8,6 +8,7 @@ import { ChevronDown, ChevronLeft, LogOut, Search, User } from "lucide-react";
 import { getAvatarStyle } from "@/lib/avatars";
 import { cn } from "@/lib/utils";
 import { Avatar, AvatarFallback } from "@/components/ui/avatar";
+import { AvatarFace } from "@/components/ui/avatar-face";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import {
@@ -128,7 +129,7 @@ export function AppTopbar({
               >
                 <Avatar className="h-8 w-8 border">
                   <AvatarFallback className={cn(avatar.gradient, "text-sm text-white")}>
-                    {avatar.emoji}
+                    <AvatarFace avatar={avatar} />
                   </AvatarFallback>
                 </Avatar>
                 <span className="hidden text-sm font-medium sm:inline">{displayName}</span>

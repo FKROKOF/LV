@@ -2,6 +2,7 @@ import { NextResponse } from "next/server";
 import { getServerSession } from "next-auth";
 import { authOptions } from "@/lib/auth";
 import { prisma } from "@/lib/prisma";
+import { convergeRegionName } from "@/lib/region";
 
 const TRANSPORT_MODES = ["", "plane", "train", "car"];
 
@@ -68,8 +69,10 @@ export async function PATCH(
   }
 
   if (body.destination !== undefined) {
-    const destination =
-      typeof body.destination === "string" ? body.destination.trim() : "";
+    // 与新建行程保持一致：POI 后缀（「杭州市站」「北京市人民政府(旧址)」）收敛成行政区名
+    const destination = convergeRegionName(
+      typeof body.destination === "string" ? body.destination : "",
+    );
     if (!destination || destination.length > 30) {
       return NextResponse.json({ error: "城市需在 1-30 字之间" }, { status: 400 });
     }

@@ -6,6 +6,7 @@ import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { getAvatarStyle } from "@/lib/avatars";
+import { AvatarFace } from "@/components/ui/avatar-face";
 import { cn } from "@/lib/utils";
 import { formatRelativeTime } from "@/lib/format";
 
@@ -226,7 +227,7 @@ export function ExpensePanel({
                   )}
                 >
                   <span className={cn("flex h-5 w-5 items-center justify-center rounded-full text-[10px]", avatar.gradient)}>
-                    {avatar.emoji}
+                    <AvatarFace avatar={avatar} />
                   </span>
                   {m.name}
                 </button>

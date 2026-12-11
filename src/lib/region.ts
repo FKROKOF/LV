@@ -82,6 +82,92 @@ export function isSameRegion(a: string, b: string): boolean {
   return short.length >= 2 && long.startsWith(short);
 }
 
+/**
+ * 纯行政区后缀（「市」「自治区」「白族自治州」）。
+ * 命中说明这段字符串本身就是行政区名，不该被当作 POI 处理。
+ */
+const ADMIN_TAIL =
+  /^(?:省|市|自治区|特别行政区|[^省市区]{0,8}自治[区州县]|地区|盟|林区|县|区|旗)$/;
+
+/**
+ * 常见 POI 结尾。命中说明用户选的是具体地点（「杭州东站」「北京市人民政府」），
+ * 不是行政区，需要收敛到城市。
+ */
+const POI_TAILS = [
+  "站",
+  "机场",
+  "码头",
+  "客运站",
+  "地铁站",
+  "人民政府",
+  "政府",
+  "旧址",
+  "景区",
+  "风景区",
+  "风景名胜区",
+  "公园",
+  "广场",
+  "大厦",
+  "酒店",
+  "宾馆",
+  "大学",
+  "学院",
+  "医院",
+  "博物馆",
+  "纪念馆",
+  "美术馆",
+  "步行街",
+  "商圈",
+  "开发区",
+  "新区",
+  "街道",
+  "镇",
+  "乡",
+  "村",
+  "服务区",
+  "游客中心",
+  "停车场",
+  "地铁",
+];
+
+/**
+ * 把带 POI 后缀的输入收敛成行政区名。
+ *
+ * 地名联想框里选中的项常常带后缀——「北京市人民政府(旧址)」「杭州市站」
+ * 「杭州西湖风景名胜区」。这些值直接存进行程，会让护照、足迹统计把
+ * 出发地/目的地显示成一条 POI 地址，也可能解析出错误的省份。
+ *
+ * 规则（保守优先，识别不了就原样返回）：
+ * 1. 能匹配到已知城市 → 取该城市
+ * 2. 剩余部分是纯行政区后缀 → 说明本来就是行政区名，保持用户写法
+ * 3. 剩余部分命中 POI 结尾 → 收敛成城市名（直辖市用「北京市」全称）
+ * 4. 其它情况 → 原样返回，不猜
+ */
+export function convergeRegionName(raw: string | null | undefined): string {
+  const value = (raw ?? "").trim();
+  if (!value) return "";
+
+  // 去掉尾部括号注释：(旧址)、（天府广场）这类对行政区判断没有帮助
+  const compact = value
+    .replace(/\s+/g, "")
+    .replace(/[（(][^（）()]*[）)]$/, "");
+  if (!compact) return value;
+
+  const key = findCityKey(compact);
+  if (!key || compact === key) return value;
+
+  const rest = compact.slice(key.length);
+  if (!rest) return value;
+  if (ADMIN_TAIL.test(rest)) return value;
+
+  if (POI_TAILS.some((tail) => rest.endsWith(tail))) {
+    // 直辖市按「北京市」全称展示，其余沿用短名，和 resolveDestinationRegion 保持一致
+    return MUNICIPALITIES.has(key) ? `${key}市` : key;
+  }
+
+  return value;
+}
+
 export type DestinationRegion = {
   /** 省级行政区全称，如「北京市」「新疆维吾尔自治区」 */
   province: string;

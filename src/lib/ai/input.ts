@@ -12,6 +12,7 @@ import {
   type TravelPace,
 } from "@/lib/constants";
 import type { GenerateInput } from "@/lib/ai/prompt";
+import { convergeRegionName } from "@/lib/region";
 import { TRIP_DAY_MAX, TRIP_DAY_MIN } from "@/config/trip-rules";
 
 export type ParseInputResult =
@@ -39,8 +40,11 @@ export function parseGenerateInput(body: unknown): ParseInputResult {
 
   const raw = body as Record<string, unknown>;
 
-  const destination =
-    typeof raw.destination === "string" ? raw.destination.trim() : "";
+  // 地名联想框可能带 POI 后缀（「北京市人民政府(旧址)」「杭州东站」），
+  // 先收敛成行政区名再校验长度：清洗后一般更短，不该因为 POI 太长被拒。
+  const destination = convergeRegionName(
+    typeof raw.destination === "string" ? raw.destination : "",
+  );
   if (!destination) return { ok: false, error: "请填写目的地" };
   if (destination.length > 30) {
     return { ok: false, error: "目的地名称不能超过 30 个字符" };
@@ -52,14 +56,15 @@ export function parseGenerateInput(body: unknown): ParseInputResult {
   const destinations = Array.from(
     new Set(
       rawDestinations
-        .map((item) => item.trim())
+        .map((item) => convergeRegionName(item))
         .filter((item) => item.length > 0 && item.length <= 30),
     ),
   ).slice(0, MAX_DESTINATIONS);
   if (destinations.length === 0) destinations.push(destination);
 
-  const origin =
-    typeof raw.origin === "string" ? raw.origin.trim().slice(0, 30) : "";
+  const origin = convergeRegionName(
+    typeof raw.origin === "string" ? raw.origin : "",
+  ).slice(0, 30);
 
   const days = Number(raw.days);
   if (

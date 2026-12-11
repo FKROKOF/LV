@@ -2,6 +2,7 @@
 
 import { useMemo } from "react";
 import { getAvatarStyle } from "@/lib/avatars";
+import { AvatarFace } from "@/components/ui/avatar-face";
 import { cn } from "@/lib/utils";
 import type {
   PassportCity,
@@ -217,7 +218,7 @@ export function PassportBook({
                   avatar.gradient,
                 )}
               >
-                <span aria-hidden>{avatar.emoji}</span>
+                <AvatarFace avatar={avatar} />
               </div>
 
               <div className="min-w-0 flex-1 space-y-3.5">

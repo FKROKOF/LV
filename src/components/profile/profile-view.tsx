@@ -23,6 +23,7 @@ import { Card, CardContent } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
+import { cn } from "@/lib/utils";
 import {
   Dialog,
   DialogContent,
@@ -86,23 +87,54 @@ function MenuRow({
   );
 }
 
-function StaticSecurityRow({
+function maskContact(type: "email" | "phone", value: string): string {
+  if (!value) return "";
+  if (type === "phone") {
+    return value.replace(/^(\d{3})\d{4}(\d{4})$/, "$1****$2");
+  }
+  const at = value.indexOf("@");
+  if (at <= 0) return value;
+  const name = value.slice(0, at);
+  const domain = value.slice(at);
+  const head = name.slice(0, Math.min(2, name.length));
+  return `${head}${"*".repeat(Math.max(1, name.length - head.length))}${domain}`;
+}
+
+function SecurityRow({
   label,
   value,
+  bound,
+  onClick,
 }: {
   label: string;
   value: string;
+  bound: boolean;
+  onClick: () => void;
 }) {
   return (
-    <div className="flex items-center justify-between gap-3 py-3.5">
+    <button
+      type="button"
+      onClick={onClick}
+      className="flex w-full items-center justify-between gap-3 py-3.5 text-left transition-colors hover:text-primary"
+    >
       <span className="text-sm">{label}</span>
-      <span className="flex items-center gap-2">
-        <span className="text-xs text-muted-foreground">{value}</span>
-        <span className="rounded-full border border-border/70 bg-secondary/70 px-2 py-0.5 text-[10px] text-muted-foreground">
-          即将开放
+      <span className="flex items-center gap-1.5">
+        <span className="text-xs text-muted-foreground">
+          {bound ? value : "未绑定"}
         </span>
+        <span
+          className={cn(
+            "rounded-full px-2 py-0.5 text-[10px]",
+            bound
+              ? "bg-primary/10 text-primary"
+              : "border border-border/70 bg-secondary/70 text-muted-foreground",
+          )}
+        >
+          {bound ? "已绑定" : "去绑定"}
+        </span>
+        <ChevronRight className="h-4 w-4 text-muted-foreground/60" />
       </span>
-    </div>
+    </button>
   );
 }
 
@@ -111,6 +143,8 @@ export function ProfileView({
   bio,
   account,
   avatarStyle,
+  contactEmail,
+  contactPhone,
   stats,
   version,
 }: {
@@ -118,6 +152,8 @@ export function ProfileView({
   bio: string;
   account: string;
   avatarStyle: string;
+  contactEmail: string;
+  contactPhone: string;
   stats: ProfileStats;
   version: string;
 }) {
@@ -133,6 +169,13 @@ export function ProfileView({
   const [securityOpen, setSecurityOpen] = useState(false);
   const [aboutOpen, setAboutOpen] = useState(false);
   const [logoutOpen, setLogoutOpen] = useState(false);
+
+  const [boundEmail, setBoundEmail] = useState(contactEmail);
+  const [boundPhone, setBoundPhone] = useState(contactPhone);
+  const [contactType, setContactType] = useState<"email" | "phone" | null>(null);
+  const [contactDraft, setContactDraft] = useState("");
+  const [contactSaving, setContactSaving] = useState(false);
+  const [contactError, setContactError] = useState<string | null>(null);
 
   const [changePwdOpen, setChangePwdOpen] = useState(false);
   const [currentPwd, setCurrentPwd] = useState("");
@@ -202,6 +245,50 @@ export function ProfileView({
       toast.error(error instanceof Error ? error.message : "保存失败，请稍后重试");
     } finally {
       setSaving(false);
+    }
+  }
+
+  function openContact(type: "email" | "phone") {
+    setContactType(type);
+    setContactDraft(type === "email" ? boundEmail : boundPhone);
+    setContactError(null);
+    setSecurityOpen(false);
+  }
+
+  async function submitContact(value: string) {
+    if (!contactType || contactSaving) return;
+    setContactError(null);
+    setContactSaving(true);
+    try {
+      const response = await fetch("/api/user/contact", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ type: contactType, value }),
+      });
+      const data = (await response.json().catch(() => null)) as
+        | { ok?: boolean; value?: string | null; error?: string }
+        | null;
+      if (!response.ok || !data?.ok) {
+        throw new Error(data?.error ?? "保存失败，请稍后重试");
+      }
+
+      const nextValue = data.value ?? "";
+      if (contactType === "email") setBoundEmail(nextValue);
+      else setBoundPhone(nextValue);
+
+      toast.success(
+        nextValue
+          ? `${contactType === "email" ? "邮箱" : "手机号"}已绑定`
+          : "已解除绑定",
+      );
+      setContactType(null);
+      router.refresh();
+    } catch (error) {
+      setContactError(
+        error instanceof Error ? error.message : "保存失败，请稍后重试",
+      );
+    } finally {
+      setContactSaving(false);
     }
   }
 
@@ -451,9 +538,116 @@ export function ProfileView({
                 <ChevronRight className="h-4 w-4 text-muted-foreground/60" />
               </span>
             </button>
-            <StaticSecurityRow label="绑定邮箱" value={account.includes("@") ? account : "未绑定"} />
-            <StaticSecurityRow label="绑定手机号" value={account.includes("@") ? "未绑定" : account} />
+            <SecurityRow
+              label="绑定邮箱"
+              bound={Boolean(boundEmail)}
+              value={maskContact("email", boundEmail)}
+              onClick={() => openContact("email")}
+            />
+            <SecurityRow
+              label="绑定手机号"
+              bound={Boolean(boundPhone)}
+              value={maskContact("phone", boundPhone)}
+              onClick={() => openContact("phone")}
+            />
           </div>
+        </DialogContent>
+      </Dialog>
+
+      {/* 绑定邮箱 / 手机号（本地测试流程，不发验证码） */}
+      <Dialog
+        open={contactType !== null}
+        onOpenChange={(open) => {
+          if (!open && !contactSaving) setContactType(null);
+        }}
+      >
+        <DialogContent className="sm:max-w-md">
+          <DialogHeader>
+            <DialogTitle>
+              {contactType === "phone" ? "绑定手机号" : "绑定邮箱"}
+            </DialogTitle>
+            <DialogDescription>
+              测试模式：不会发送验证短信或邮件，填写后只保存在你的账号资料里，
+              不影响现在的登录方式。
+            </DialogDescription>
+          </DialogHeader>
+
+          <div className="space-y-4">
+            <div className="space-y-1.5">
+              <Label htmlFor="contact-input">
+                {contactType === "phone" ? "手机号" : "邮箱"}
+              </Label>
+              <Input
+                id="contact-input"
+                type={contactType === "phone" ? "tel" : "email"}
+                inputMode={contactType === "phone" ? "numeric" : "email"}
+                placeholder={
+                  contactType === "phone" ? "11 位大陆手机号" : "name@example.com"
+                }
+                value={contactDraft}
+                onChange={(event) => setContactDraft(event.target.value)}
+                disabled={contactSaving}
+                maxLength={contactType === "phone" ? 11 : 64}
+                className="h-11 rounded-xl"
+              />
+            </div>
+
+            {contactError ? (
+              <p className="rounded-lg bg-destructive/10 px-3 py-2 text-sm text-destructive">
+                {contactError}
+              </p>
+            ) : null}
+          </div>
+
+          <DialogFooter className="gap-2 sm:justify-between">
+            {contactType === "email" && boundEmail ? (
+              <Button
+                type="button"
+                variant="ghost"
+                className="text-destructive hover:text-destructive"
+                onClick={() => void submitContact("")}
+                disabled={contactSaving}
+              >
+                解除绑定
+              </Button>
+            ) : contactType === "phone" && boundPhone ? (
+              <Button
+                type="button"
+                variant="ghost"
+                className="text-destructive hover:text-destructive"
+                onClick={() => void submitContact("")}
+                disabled={contactSaving}
+              >
+                解除绑定
+              </Button>
+            ) : (
+              <span />
+            )}
+            <div className="flex items-center gap-2">
+              <Button
+                type="button"
+                variant="ghost"
+                onClick={() => setContactType(null)}
+                disabled={contactSaving}
+              >
+                取消
+              </Button>
+              <Button
+                type="button"
+                onClick={() => void submitContact(contactDraft)}
+                disabled={contactSaving || !contactDraft.trim()}
+              >
+                {contactSaving ? (
+                  <>
+                    <Loader2 className="h-4 w-4 animate-spin" />
+                    保存中…
+                  </>
+                ) : (
+                  "保存"
+                )}
+              </Button>
+            </div>
+          </DialogFooter>
         </DialogContent>
       </Dialog>
 

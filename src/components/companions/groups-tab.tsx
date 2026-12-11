@@ -8,7 +8,6 @@ import {
   KeyRound,
   MapPin,
   Plus,
-  QrCode,
   UsersRound,
 } from "lucide-react";
 import { toast } from "sonner";
@@ -23,6 +22,7 @@ import {
   DialogTitle,
 } from "@/components/ui/dialog";
 import { getAvatarStyle } from "@/lib/avatars";
+import { AvatarFace } from "@/components/ui/avatar-face";
 import { cn } from "@/lib/utils";
 import type { CompanionGroup, CompanionTripOption } from "@/lib/companions";
 import { CompanionsEmptyState } from "./empty-state";
@@ -217,7 +217,7 @@ export function GroupsTab({
                             avatar.gradient,
                           )}
                         >
-                          {avatar.emoji}
+                          <AvatarFace avatar={avatar} />
                         </span>
                       );
                     })
@@ -372,7 +372,7 @@ export function GroupsTab({
           </DialogHeader>
           <form onSubmit={handleJoin} className="space-y-3">
             <div className="relative">
-              <QrCode className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
+              <KeyRound className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
               <Input
                 value={inviteCode}
                 onChange={(event) => setInviteCode(event.target.value)}

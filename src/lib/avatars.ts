@@ -41,8 +41,30 @@ export type AvatarStyle = (typeof AVATAR_STYLES)[number]["id"];
 
 export const DEFAULT_AVATAR_STYLE: AvatarStyle = "sunset";
 
-export function getAvatarStyle(id?: string | null) {
-  return AVATAR_STYLES.find((style) => style.id === id) ?? AVATAR_STYLES[0];
+/** 自定义头像图片的访问前缀；avatarStyle 存成 `/api/avatar/<userId>?v=...` */
+export const AVATAR_IMAGE_PATH = "/api/avatar/";
+
+/** avatarStyle 是自定义图片地址（而不是预设风格 id） */
+export function isCustomAvatar(value?: string | null): boolean {
+  return typeof value === "string" && value.startsWith(AVATAR_IMAGE_PATH);
+}
+
+export type ResolvedAvatar = {
+  id: string;
+  label: string;
+  emoji: string;
+  gradient: string;
+  /** 自定义头像图片地址；为 null 时用 emoji + 渐变兜底 */
+  photoUrl: string | null;
+};
+
+export function getAvatarStyle(id?: string | null): ResolvedAvatar {
+  // 自定义头像：emoji / 渐变作为图片加载失败时的兜底
+  if (typeof id === "string" && isCustomAvatar(id)) {
+    return { ...AVATAR_STYLES[0], photoUrl: id };
+  }
+  const style = AVATAR_STYLES.find((item) => item.id === id) ?? AVATAR_STYLES[0];
+  return { ...style, photoUrl: null };
 }
 
 export function isAvatarStyle(value: unknown): value is AvatarStyle {

@@ -1,9 +1,9 @@
 "use client";
 
-import { Check, Copy, MessagesSquare, QrCode, X } from "lucide-react";
-import { toast } from "sonner";
+import { Check, Copy, MessagesSquare, X } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { getAvatarStyle } from "@/lib/avatars";
+import { AvatarFace } from "@/components/ui/avatar-face";
 import { cn } from "@/lib/utils";
 import type { CompanionProfile, IncomingRequest } from "@/lib/companions";
 import { CompanionsEmptyState } from "./empty-state";
@@ -46,7 +46,7 @@ export function FriendsTab({
                     avatar.gradient,
                   )}
                 >
-                  {avatar.emoji}
+                  <AvatarFace avatar={avatar} />
                 </span>
                 <div className="min-w-0 flex-1">
                   <p className="truncate text-sm font-medium text-foreground">
@@ -106,7 +106,7 @@ export function FriendsTab({
                     avatar.gradient,
                   )}
                 >
-                  {avatar.emoji}
+                  <AvatarFace avatar={avatar} />
                 </span>
                 <div className="min-w-0 flex-1">
                   <p className="truncate text-sm font-medium text-foreground">
@@ -127,22 +127,13 @@ export function FriendsTab({
 
       <div className="rounded-3xl border border-dashed border-border/70 bg-card/50 p-4">
         <p className="text-xs leading-relaxed text-muted-foreground">
-          把好友码发给同行的人，或当面出示名片二维码，对方扫码即可添加你。
+          把好友码发给同行的人，对方在搜索框里输入即可添加你。
         </p>
-        <div className="mt-3 grid grid-cols-2 gap-2">
-          <Button
-            type="button"
-            variant="secondary"
-            className="h-10 rounded-xl"
-            onClick={() => toast.info("名片二维码即将上线")}
-          >
-            <QrCode className="h-4 w-4" />
-            出示名片二维码
-          </Button>
+        <div className="mt-3">
           <Button
             type="button"
             variant="outline"
-            className="h-10 rounded-xl"
+            className="h-10 w-full rounded-xl"
             onClick={onCopyCode}
           >
             <Copy className="h-4 w-4" />

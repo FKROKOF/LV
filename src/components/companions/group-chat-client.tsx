@@ -2,7 +2,7 @@
 
 import { useState } from "react";
 import { useRouter } from "next/navigation";
-import { ArrowLeft, QrCode, Trash2, UsersRound } from "lucide-react";
+import { ArrowLeft, Link2, Trash2, UsersRound } from "lucide-react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import {
@@ -19,6 +19,7 @@ import {
   DialogTitle,
 } from "@/components/ui/dialog";
 import { getAvatarStyle } from "@/lib/avatars";
+import { AvatarFace } from "@/components/ui/avatar-face";
 import { cn } from "@/lib/utils";
 import { ChatPanel } from "./group-chat/chat-panel";
 import { GuidePanel } from "./group-chat/guide-panel";
@@ -67,7 +68,9 @@ export function GroupChatClient({
   const router = useRouter();
   const [tab, setTab] = useState<"chat" | "guide" | "expense">("chat");
   const [disbandOpen, setDisbandOpen] = useState(false);
+  const [membersOpen, setMembersOpen] = useState(false);
   const [busy, setBusy] = useState(false);
+  const [leaving, setLeaving] = useState(false);
 
   async function copyInviteCode() {
     try {
@@ -75,6 +78,24 @@ export function GroupChatClient({
       toast.success("邀请码已复制");
     } catch {
       toast.error("复制失败");
+    }
+  }
+
+  async function handleLeave() {
+    setLeaving(true);
+    try {
+      const response = await fetch(
+        `/api/companions/groups/${groupId}/leave`,
+        { method: "POST" },
+      );
+      const data = await response.json().catch(() => null);
+      if (!response.ok) throw new Error(data?.error ?? "退出失败");
+      toast.success(`已退出「${data?.name ?? groupName}」`);
+      router.push("/companions");
+    } catch (error) {
+      toast.error(error instanceof Error ? error.message : "退出失败");
+    } finally {
+      setLeaving(false);
     }
   }
 
@@ -128,7 +149,7 @@ export function GroupChatClient({
               type="button"
               className={HEADER_ICON}
               aria-label="群成员"
-              onClick={() => toast.info("成员列表即将上线")}
+              onClick={() => setMembersOpen(true)}
             >
               {avatars.length === 0 ? (
                 <UsersRound className="h-4 w-4" />
@@ -145,7 +166,7 @@ export function GroupChatClient({
                           index === 0 ? "left-0 z-10" : "left-4 top-0",
                         )}
                       >
-                        {avatar.emoji}
+                        <AvatarFace avatar={avatar} />
                       </span>
                     );
                   })}
@@ -160,10 +181,10 @@ export function GroupChatClient({
             <button
               type="button"
               className={HEADER_ICON}
-              aria-label="二维码"
+              aria-label="复制群邀请码"
               onClick={copyInviteCode}
             >
-              <QrCode className="h-4 w-4" />
+              <Link2 className="h-4 w-4" />
             </button>
             {role === "owner" ? (
               <button
@@ -233,6 +254,77 @@ export function GroupChatClient({
           />
         ) : null}
       </main>
+
+      {/* 成员列表 */}
+      <Dialog open={membersOpen} onOpenChange={setMembersOpen}>
+        <DialogContent className="max-w-md">
+          <DialogHeader>
+            <DialogTitle>群成员</DialogTitle>
+            <DialogDescription>
+              共 {members.length} 人 · 邀请码{" "}
+              <span className="font-mono tracking-[0.12em]">{inviteCode}</span>
+            </DialogDescription>
+          </DialogHeader>
+
+          <ul className="-mx-2 max-h-[52vh] space-y-1 overflow-y-auto px-2">
+            {members.map((member) => {
+              const avatar = getAvatarStyle(member.avatarStyle);
+              const isMe = member.id === currentUserId;
+              const isOwner = member.role === "owner";
+              return (
+                <li
+                  key={member.id}
+                  className="flex items-center gap-3 rounded-xl px-2 py-2 hover:bg-accent/50"
+                >
+                  <span
+                    className={cn(
+                      "flex h-9 w-9 shrink-0 items-center justify-center overflow-hidden rounded-full text-sm",
+                      avatar.gradient,
+                    )}
+                  >
+                    <AvatarFace avatar={avatar} />
+                  </span>
+                  <span className="min-w-0 flex-1">
+                    <span className="flex items-center gap-1.5">
+                      <span className="truncate text-sm font-medium">
+                        {member.name}
+                      </span>
+                      {isMe ? (
+                        <span className="shrink-0 rounded-full bg-primary/10 px-1.5 py-0.5 text-[10px] text-primary">
+                          我
+                        </span>
+                      ) : null}
+                    </span>
+                  </span>
+                  {isOwner ? (
+                    <span className="shrink-0 rounded-full bg-[hsl(var(--coral))]/10 px-2 py-0.5 text-[10px] text-[hsl(var(--coral))]">
+                      群主
+                    </span>
+                  ) : null}
+                </li>
+              );
+            })}
+          </ul>
+
+          <DialogFooter>
+            {role === "owner" ? (
+              <p className="w-full text-center text-xs text-muted-foreground">
+                你是群主，如需离开请先解散群
+              </p>
+            ) : (
+              <Button
+                type="button"
+                variant="outline"
+                className="w-full"
+                onClick={handleLeave}
+                disabled={leaving}
+              >
+                {leaving ? "处理中" : "退出群聊"}
+              </Button>
+            )}
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
 
       {/* 解散确认 */}
       <Dialog
