@@ -26,8 +26,8 @@ import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, D
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSeparator, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
-import { getTripStatusMeta } from "@/lib/constants";
-import { resolveCityCover } from "@/lib/covers";
+import { getTripDisplayStatus } from "@/lib/constants";
+import { resolveDestinationCover } from "@/lib/cover-resolve";
 import { formatDate } from "@/lib/format";
 import { deletePhotoBlobs, getPhotoBlob } from "@/lib/photo-store";
 import { cn } from "@/lib/utils";
@@ -99,11 +99,11 @@ function useCoverUrl(key: string | null) {
 function TripGalleryCard({ trip }: { trip: GalleryTrip }) {
   const router = useRouter();
   const coverUrl = useCoverUrl(trip.coverKey);
-  const cityCoverSrc = resolveCityCover(trip.destination);
+  const cityCoverSrc = resolveDestinationCover(trip.destination);
   const [cityCoverFailed, setCityCoverFailed] = useState(false);
   const hasCityCover = Boolean(cityCoverSrc) && !cityCoverFailed;
   const hasImageCover = hasCityCover || Boolean(coverUrl);
-  const status = getTripStatusMeta(trip.status);
+  const status = getTripDisplayStatus(trip.status, trip.endDate);
   const transport = TRANSPORT_META[trip.transportMode];
   const TransportIcon = transport?.icon;
   const gradient = pickGradient(trip.id);

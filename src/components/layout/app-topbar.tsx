@@ -3,7 +3,7 @@
 import { useState } from "react";
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
-import { signOut } from "next-auth/react";
+import { signOut, useSession } from "next-auth/react";
 import { ChevronDown, ChevronLeft, LogOut, Search, User } from "lucide-react";
 import { getAvatarStyle } from "@/lib/avatars";
 import { cn } from "@/lib/utils";
@@ -54,7 +54,13 @@ export function AppTopbar({
   const [keyword, setKeyword] = useState("");
 
   const page = resolvePage(pathname);
-  const avatar = getAvatarStyle(avatarStyle);
+  /**
+   * 头像以会话里的值为准：换头像时头像选择器会先 update(session)，
+   * useSession 立刻拿到新地址，顶栏不用等整页刷新就能同步。
+   */
+  const { data: session } = useSession();
+  const liveAvatarStyle = session?.user?.avatarStyle || avatarStyle;
+  const avatar = getAvatarStyle(liveAvatarStyle);
 
   // 票根页使用页面内独立顶栏（返回 / 标题 / 新建），首页有自己的品牌顶栏
   if (

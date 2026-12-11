@@ -46,7 +46,7 @@ const CITY_COVERS: Record<string, string> = {
 };
 
 /** 省份代表封面（用于未单独收录的城市） */
-const PROVINCE_COVERS: Record<string, string> = {
+export const PROVINCE_COVERS: Record<string, string> = {
   北京: "/covers/beijing.jpg",
   天津: "/covers/tianjin.jpg",
   河北: "/covers/shijiazhuang.jpg",

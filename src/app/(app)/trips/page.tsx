@@ -6,7 +6,8 @@ import { ImagePlus } from "lucide-react";
 import { authOptions } from "@/lib/auth";
 import { prisma } from "@/lib/prisma";
 import { TRIP_STATUS_META, type TripStatus } from "@/lib/constants";
-import { formatDate } from "@/lib/format";
+import { countTripsByStatus, filterTripsByStatus } from "@/lib/trip-counts";
+import { formatDate, toDateKey } from "@/lib/format";
 import { TripCard } from "@/components/trip/trip-card";
 import { TripFilters } from "@/components/trip/trip-filters";
 import { TripGallery, type GalleryTrip } from "@/components/trip/trip-gallery";
@@ -33,17 +34,10 @@ function matchesKeyword(
   const haystack = [trip.title, trip.destination];
 
   if (trip.startDate) {
-    haystack.push(
-      trip.startDate.toISOString().slice(0, 10),
-      formatDate(trip.startDate),
-      `${trip.startDate.getFullYear()}年${trip.startDate.getMonth() + 1}月${trip.startDate.getDate()}日`,
-    );
+    haystack.push(toDateKey(trip.startDate), formatDate(trip.startDate));
   }
   if (trip.endDate) {
-    haystack.push(
-      trip.endDate.toISOString().slice(0, 10),
-      formatDate(trip.endDate),
-    );
+    haystack.push(toDateKey(trip.endDate), formatDate(trip.endDate));
   }
 
   return haystack.some((part) =>
@@ -101,21 +95,9 @@ export default async function TripsPage({
   const viewMode = user?.viewMode === "pages" ? "pages" : "footprint";
   const keywordTrips = trips.filter((trip) => matchesKeyword(trip, keyword));
 
-  const counts: Record<"all" | TripStatus, number> = {
-    all: keywordTrips.length,
-    generating: 0,
-    pending_selection: 0,
-    selected: 0,
-    completed: 0,
-    failed: 0,
-  };
-  keywordTrips.forEach((trip) => {
-    if (trip.status in counts) counts[trip.status as TripStatus] += 1;
-  });
-
-  const visibleTrips = statusFilter
-    ? keywordTrips.filter((trip) => trip.status === statusFilter)
-    : keywordTrips;
+  // 结束日期已过的计划算「已完成」，和足迹地图、看板保持一致
+  const counts = countTripsByStatus(keywordTrips);
+  const visibleTrips = filterTripsByStatus(keywordTrips, statusFilter);
 
   const galleryTrips: GalleryTrip[] = visibleTrips.map((trip) => ({
     id: trip.id,

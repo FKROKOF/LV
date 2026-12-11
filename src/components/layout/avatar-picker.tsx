@@ -1,6 +1,6 @@
 "use client";
 
-import { useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import { useSession } from "next-auth/react";
 import { Camera, Check, Loader2 } from "lucide-react";
@@ -34,6 +34,11 @@ export function AvatarPicker({
   const [pending, setPending] = useState<string | null>(null);
   const [uploading, setUploading] = useState(false);
   const fileInputRef = useRef<HTMLInputElement>(null);
+
+  // 会话 / 服务端刷新带来新地址时同步一次，避免选择器里还显示旧头像
+  useEffect(() => {
+    setCurrent(avatarStyle);
+  }, [avatarStyle]);
 
   const active = getAvatarStyle(current);
 

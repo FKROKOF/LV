@@ -30,6 +30,7 @@ export function FootprintsView({
   active = true,
   visitedProvinces = [],
   visitedRegions = [],
+  plannedRegions = [],
 }: {
   places: FootprintPlace[];
   routes: FootprintRoute[];
@@ -39,6 +40,12 @@ export function FootprintsView({
   visitedProvinces?: { name: string; count: number }[];
   /** 省份+市级打卡明细（ECharts 市级下钻用） */
   visitedRegions?: {
+    name: string;
+    count: number;
+    cities: { name: string; count: number }[];
+  }[];
+  /** 计划中（未出发）行程目的地 */
+  plannedRegions?: {
     name: string;
     count: number;
     cities: { name: string; count: number }[];
@@ -90,6 +97,7 @@ export function FootprintsView({
         <EchartsFootprintMap
           visitedProvinces={visitedProvinces}
           visitedRegions={visitedRegions}
+          plannedRegions={plannedRegions}
         />
       )}
 

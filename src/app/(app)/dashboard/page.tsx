@@ -18,8 +18,10 @@ import { formatDate } from "@/lib/format";
 import {
   TRIP_STATUS_META,
   getTripDisplayStatus,
+  isTripFinished,
   type TripStatus,
 } from "@/lib/constants";
+import { countTripsByStatus, filterTripsByStatus } from "@/lib/trip-counts";
 import { cn } from "@/lib/utils";
 import { TripFilters } from "@/components/trip/trip-filters";
 import { EmptyState } from "@/components/trip/empty-state";
@@ -40,9 +42,9 @@ const STAT_TONES = {
   pink: "bg-pink-50 text-pink-500",
 } as const;
 
-/** 旅行进度为示意值：完成 = 100%，已选方案 = 60%，待选择 = 40%，生成中 = 20% */
-function tripProgress(status: string) {
-  if (status === "completed") return 100;
+/** 旅行进度为示意值：已结束 = 100%，已选方案 = 60%，待选择 = 40%，生成中 = 20% */
+function tripProgress(status: string, endDate: Date | null) {
+  if (isTripFinished(status, endDate)) return 100;
   if (status === "selected") return 60;
   if (status === "pending_selection") return 40;
   return 20;
@@ -67,13 +69,9 @@ export default async function DashboardPage({
       }
     : {};
 
-  const [trips, grouped, sumDays] = await Promise.all([
+  const [allTrips, sumDays] = await Promise.all([
     prisma.trip.findMany({
-      where: {
-        userId: session.user.id,
-        ...(statusFilter ? { status: statusFilter } : {}),
-        ...searchWhere,
-      },
+      where: { userId: session.user.id, ...searchWhere },
       orderBy: { createdAt: "desc" },
       select: {
         id: true,
@@ -86,30 +84,15 @@ export default async function DashboardPage({
         createdAt: true,
       },
     }),
-    prisma.trip.groupBy({
-      by: ["status"],
-      where: { userId: session.user.id, ...searchWhere },
-      _count: { _all: true },
-    }),
     prisma.trip.aggregate({
       where: { userId: session.user.id },
       _sum: { days: true },
     }),
   ]);
 
-  const counts: Record<"all" | TripStatus, number> = {
-    all: 0,
-    generating: 0,
-    pending_selection: 0,
-    selected: 0,
-    completed: 0,
-    failed: 0,
-  };
-  grouped.forEach((group) => {
-    const status = group.status as TripStatus;
-    if (status in counts) counts[status] = group._count._all;
-    counts.all += group._count._all;
-  });
+  // 结束日期已过的计划按「已完成」统计 / 筛选（与足迹地图的点亮规则一致）
+  const counts = countTripsByStatus(allTrips);
+  const trips = filterTripsByStatus(allTrips, statusFilter);
 
   const stats = [
     {
@@ -298,8 +281,11 @@ export default async function DashboardPage({
               ) : (
                 <div className="space-y-3">
                   {trips.map((trip) => {
-                    const displayStatus = getTripDisplayStatus(trip.status);
-                    const progress = tripProgress(trip.status);
+                    const displayStatus = getTripDisplayStatus(
+                      trip.status,
+                      trip.endDate,
+                    );
+                    const progress = tripProgress(trip.status, trip.endDate);
                     return (
                       <article
                         key={trip.id}

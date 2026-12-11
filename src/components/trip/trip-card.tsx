@@ -5,8 +5,8 @@ import Image from "next/image";
 import Link from "next/link";
 import { CalendarDays, ChevronRight, Layers, MapPin, Wallet } from "lucide-react";
 import { Card, CardContent } from "@/components/ui/card";
-import { getBudgetLabel, getTripStatusMeta } from "@/lib/constants";
-import { resolveCityCover } from "@/lib/covers";
+import { getBudgetLabel, getTripDisplayStatus } from "@/lib/constants";
+import { resolveDestinationCover } from "@/lib/cover-resolve";
 import { formatDate } from "@/lib/format";
 import { cn } from "@/lib/utils";
 import { TripCardActions } from "@/components/trip/trip-card-actions";
@@ -18,6 +18,7 @@ export type TripCardData = {
   days: number;
   budget: string;
   status: string;
+  endDate: Date | null;
   createdAt: Date;
   itineraryCount: number;
 };
@@ -35,9 +36,9 @@ function pickGradient(id: string) {
 }
 
 export function TripCard({ trip }: { trip: TripCardData }) {
-  const status = getTripStatusMeta(trip.status);
+  const status = getTripDisplayStatus(trip.status, trip.endDate);
   const gradient = pickGradient(trip.id);
-  const cityCoverSrc = resolveCityCover(trip.destination);
+  const cityCoverSrc = resolveDestinationCover(trip.destination);
   const [cityCoverFailed, setCityCoverFailed] = useState(false);
   const hasCover = Boolean(cityCoverSrc) && !cityCoverFailed;
 

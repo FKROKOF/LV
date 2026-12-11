@@ -205,5 +205,40 @@ export function resolveDestinationRegion(
     };
   }
 
+  /**
+   * 兜底 1：目的地本身就是一个省（「西藏自治区」5 日行程、「海南省环岛」）。
+   * 城市字典里只有城市名，找不到对应城市，但省份仍然应该点亮；
+   * city 返回空串，由调用方跳过市级统计。
+   */
+  const provinceShort = normalizeRegionName(normalized);
+  if (provinceShort && PROVINCE_FULL_NAME[provinceShort]) {
+    return { province: PROVINCE_FULL_NAME[provinceShort], city: "" };
+  }
+
+  /**
+   * 兜底 2：目的地是 POI，但以省名开头，例如
+   * 「西藏大厦」→ 西藏自治区、「海南省三亚市人民检察院」→ 海南省 / 三亚。
+   * 从长到短匹配省名，命中后把剩余部分再试一次城市，能认出城市就带上。
+   */
+  const provinceEntries = Object.entries(PROVINCE_FULL_NAME).sort(
+    (a, b) => b[1].length - a[1].length,
+  );
+  for (const [short, full] of provinceEntries) {
+    const byFull = normalized.startsWith(full);
+    const byShort = short.length >= 2 && normalized.startsWith(short);
+    if (!byFull && !byShort) continue;
+
+    const rest = normalized.slice((byFull ? full : short).length);
+    const cityHit = rest ? findCityKey(rest) : null;
+    return {
+      province: full,
+      city: cityHit
+        ? MUNICIPALITIES.has(cityHit)
+          ? `${cityHit}市`
+          : cityHit
+        : "",
+    };
+  }
+
   return null;
 }

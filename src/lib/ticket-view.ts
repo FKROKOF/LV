@@ -1,4 +1,5 @@
 import type { CityTicketSummary } from "@/lib/tickets";
+import { toDateKey } from "@/lib/format";
 import type { TicketView } from "@/components/tickets/types";
 import {
   TICKET_COLORS,
@@ -79,7 +80,7 @@ export function coverGradientForCity(cityName: string, hash: number) {
 }
 
 export function toDateInput(value: Date) {
-  return value.toISOString().slice(0, 10);
+  return toDateKey(value);
 }
 
 function resolveTemplate(value?: string | null): TicketTemplate {

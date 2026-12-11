@@ -1,4 +1,5 @@
 import { PACE_SUGGESTIONS } from "@/config/trip-rules";
+import { toDateKey } from "@/lib/format";
 
 export type BudgetValue = "economy" | "comfort" | "luxury";
 export type TripStatus =
@@ -70,8 +71,52 @@ export function getTripStatusMeta(status: string) {
   );
 }
 
-export function getTripDisplayStatus(status: string) {
+/**
+ * 行程是否已经「旅行结束」：
+ * - 用户手动点了「完成行程」，或
+ * - 结束日期已过（结束当天仍算旅途进行中，次日才算结束）
+ */
+export function isTripFinished(
+  status: string,
+  endDate: Date | string | null | undefined,
+  now: Date | string = new Date(),
+) {
+  if (status === "completed") return true;
+  if (!endDate) return false;
+  const endKey = toDateKey(endDate);
+  const todayKey = toDateKey(now);
+  if (!endKey || !todayKey) return false;
+  return endKey < todayKey;
+}
+
+/** 「结束日期已过、但用户还没点完成」的行程：显示成「已结束」，和足迹地图保持一致 */
+const ENDED_STATUS_META = {
+  label: "已结束",
+  className: "bg-muted text-muted-foreground border-transparent",
+};
+
+export function getTripDisplayStatus(
+  status: string,
+  endDate?: Date | string | null,
+) {
+  if (status === "selected" && isTripFinished(status, endDate)) {
+    return ENDED_STATUS_META;
+  }
   return getTripStatusMeta(status);
+}
+
+/**
+ * 筛选 / 计数用的有效状态：结束日期已过的计划等同于「已完成」，
+ * 避免列表标「已结束」却在「已生成」筛选里、点「已完成」又找不到。
+ */
+export function effectiveTripStatus(
+  status: string,
+  endDate?: Date | string | null,
+) {
+  if (status === "selected" && isTripFinished(status, endDate)) {
+    return "completed";
+  }
+  return status;
 }
 
 export const TIME_SLOT_OPTIONS = [

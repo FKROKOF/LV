@@ -46,6 +46,7 @@ export function FootprintsMoments({
   stats,
   progress,
   visitedRegions = [],
+  plannedRegions = [],
   tickets,
   gallery,
   passport,
@@ -64,6 +65,12 @@ export function FootprintsMoments({
   };
   /** 省份+市级打卡明细 [{ name, count, cities: [{ name, count }] }] */
   visitedRegions?: {
+    name: string;
+    count: number;
+    cities: { name: string; count: number }[];
+  }[];
+  /** 计划中（未出发）行程的目的地，地图上用绿色单独标注 */
+  plannedRegions?: {
     name: string;
     count: number;
     cities: { name: string; count: number }[];
@@ -151,6 +158,7 @@ export function FootprintsMoments({
                   count: p.count,
                 }))}
                 visitedRegions={visitedRegions}
+                plannedRegions={plannedRegions}
               />
             </div>
             <FootprintProgress {...progress} />

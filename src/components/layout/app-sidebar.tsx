@@ -3,7 +3,7 @@
 import Image from "next/image";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { signOut } from "next-auth/react";
+import { signOut, useSession } from "next-auth/react";
 import { CircleUser, Compass, LayoutGrid, LogOut, Route, Users } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { AvatarPicker } from "@/components/layout/avatar-picker";
@@ -28,6 +28,9 @@ export function AppSidebar({
   avatarStyle: string;
 }) {
   const pathname = usePathname();
+  // 与顶栏一致：跟着会话实时变，换头像不需要刷新整页
+  const { data: session } = useSession();
+  const liveAvatarStyle = session?.user?.avatarStyle || avatarStyle;
 
   return (
     <aside className="fixed inset-y-0 left-0 z-40 hidden w-64 flex-col border-r border-white/50 bg-card/65 backdrop-blur-2xl md:flex">
@@ -51,7 +54,7 @@ export function AppSidebar({
 
       {/* 用户信息 */}
       <div className="mx-3 mt-1 flex items-center gap-3 rounded-2xl border border-border/60 bg-secondary/50 p-3">
-        <AvatarPicker avatarStyle={avatarStyle} />
+        <AvatarPicker avatarStyle={liveAvatarStyle} />
         <div className="min-w-0">
           <p className="truncate text-sm font-medium text-foreground">{displayName}</p>
           <span className="mt-1 inline-flex rounded-full bg-primary/10 px-2 py-0.5 text-[10px] font-medium text-primary">

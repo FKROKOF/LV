@@ -3,6 +3,7 @@
 import { useCallback, useState } from "react";
 import { Capacitor } from "@capacitor/core";
 import { toast } from "sonner";
+import { toDateKey } from "@/lib/format";
 import {
   MAX_BACKUP_ROWS,
   parseExpenseBackup,
@@ -45,7 +46,7 @@ export function useExpenseBackup() {
       if (exporting) return;
       setExporting(format);
       try {
-        const date = new Date().toISOString().slice(0, 10);
+        const date = toDateKey(new Date());
         const title = sanitizeFileName(meta.tripTitle || "trip");
         const fileName = `bovue-expenses-${title}-${date}.${format}`;
         const content =

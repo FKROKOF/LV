@@ -4,7 +4,8 @@ import { getServerSession } from "next-auth";
 import { ArrowLeft } from "lucide-react";
 import { authOptions } from "@/lib/auth";
 import { prisma } from "@/lib/prisma";
-import { TRAVEL_PACE_OPTIONS, getTripStatusMeta } from "@/lib/constants";
+import { TRAVEL_PACE_OPTIONS, getTripDisplayStatus } from "@/lib/constants";
+import { toDateKey } from "@/lib/format";
 import { parseItineraryDays, splitSummary } from "@/lib/itinerary";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
@@ -122,7 +123,7 @@ export default async function TripDetailPage({
     );
   }
 
-  const status = getTripStatusMeta(trip.status);
+  const status = getTripDisplayStatus(trip.status, trip.endDate);
   const dayPlans = parseItineraryDays(itinerary.days);
   const { main, suitableFor } = splitSummary(itinerary.summary);
   const paceLabel =
@@ -220,7 +221,7 @@ export default async function TripDetailPage({
           budgetAmount={trip.budgetAmount}
           defaultRegion={trip.destination}
           defaultPayer={session.user.name ?? "我"}
-          defaultDate={new Date().toISOString().slice(0, 10)}
+          defaultDate={toDateKey(new Date())}
         />
       </div>
 

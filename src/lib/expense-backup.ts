@@ -3,6 +3,8 @@
  * 导出结构带版本号，导入同时兼容 JSON 与 CSV（中英文表头）。
  */
 
+import { toDateKey } from "@/lib/format";
+
 export const EXPENSE_BACKUP_VERSION = 1;
 export const MAX_BACKUP_ROWS = 1000;
 
@@ -23,7 +25,7 @@ type BackupMeta = {
 };
 
 function isoDate(value: string) {
-  return new Date(value).toISOString().slice(0, 10);
+  return toDateKey(value);
 }
 
 export function toBackupJson(expenses: BackupExpense[], meta: BackupMeta) {

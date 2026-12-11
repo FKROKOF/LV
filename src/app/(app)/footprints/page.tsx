@@ -4,10 +4,11 @@ import Link from "next/link";
 import { History } from "lucide-react";
 import { authOptions } from "@/lib/auth";
 import { prisma } from "@/lib/prisma";
-import { formatDate } from "@/lib/format";
+import { formatDate, toDateKey } from "@/lib/format";
+import { isTripFinished } from "@/lib/constants";
 import { loadTicketViews } from "@/lib/tickets-data";
 import { cityHash } from "@/lib/tickets";
-import { resolveDestinationRegion } from "@/lib/region";
+import { isSameRegion, resolveDestinationRegion } from "@/lib/region";
 import { Button } from "@/components/ui/button";
 import { FootprintsMoments } from "@/components/footprints/footprints-moments";
 import { PageBackdrop } from "@/components/layout/page-backdrop";
@@ -54,6 +55,35 @@ function parseDestinationList(raw: string | null | undefined): string[] {
   } catch {
     return [];
   }
+}
+
+/**
+ * 市级名称归一：高德返回「成都市」，行程目的地可能是「成都」，
+ * 不去后缀会在同一个省里出现两条重复城市。
+ */
+function cityKey(name: string) {
+  const trimmed = name.trim();
+  return (
+    trimmed.replace(
+      /(特别行政区|自治区|自治州|自治县|地区|盟|市|区|县)$/,
+      "",
+    ) || trimmed
+  );
+}
+
+/** 按省归并市级计数，同一城市的不同写法合并到短名下 */
+function addCityCount(
+  map: Map<string, Map<string, number>>,
+  province: string,
+  city: string,
+) {
+  let cityMap = map.get(province);
+  if (!cityMap) {
+    cityMap = new Map();
+    map.set(province, cityMap);
+  }
+  const key = cityKey(city);
+  cityMap.set(key, (cityMap.get(key) ?? 0) + 1);
 }
 
 /** 打卡照片有两个来源：CheckIn.photos（直接写入）与 PhotoMeta（相册导入 / 本机拍摄） */
@@ -121,6 +151,8 @@ export default async function FootprintsPage({
         createdAt: true,
         distance: true,
         transportMode: true,
+        status: true,
+        endDate: true,
       },
     }),
   ]);
@@ -257,52 +289,87 @@ export default async function FootprintsPage({
     .filter((trip) => activeTripIds.has(trip.id))
     .reduce((sum, trip) => sum + trip.distance, 0);
 
+  /**
+   * 行程是否「旅行结束」：
+   * - 用户手动点了「完成行程」，或
+   * - 行程结束日期已过（结束当天仍算旅途中，没删计划就自动算去过）
+   * 未结束的行程只算「出发中」，不会把地图点成已去过。
+   */
+  const tripStatusById = new Map(trips.map((trip) => [trip.id, trip]));
+
+  /** 行程没结束前，行程里的打卡也只是「出发中」，结束后才变成回忆 */
+  const finishedCheckIns = checkIns.filter((item) => {
+    const trip = tripStatusById.get(item.tripId);
+    return trip ? isTripFinished(trip.status, trip.endDate) : false;
+  });
+
   // 按省份聚合市级打卡明细（传递给 ECharts 点亮地图做市级下钻用）
   const cityTallyByProvince = new Map<string, Map<string, number>>();
-  for (const item of checkIns) {
+  for (const item of finishedCheckIns) {
     const prov = item.province?.trim();
     const city = item.city?.trim();
     if (!prov || !city) continue;
-    let cityMap = cityTallyByProvince.get(prov);
-    if (!cityMap) {
-      cityMap = new Map();
-      cityTallyByProvince.set(prov, cityMap);
-    }
-    cityMap.set(city, (cityMap.get(city) ?? 0) + 1);
+    addCityCount(cityTallyByProvince, prov, city);
   }
-
   /** 打卡聚合出的省份统计（未标注省份的打卡单独计数，不参与地图点亮） */
-  const provinces = tally(checkIns.map((item) => item.province || "未标注省份"));
+  const provinces = tally(finishedCheckIns.map((item) => item.province || "未标注省份"));
 
   /**
-   * 行程目的地也计入「去过」：用户建了北京行程却还没打卡时，
-   * 地图上应该有北京，而不是一片空白（之前只有打卡才点亮）。
-   * 只补充没有打卡记录的省份 / 城市，避免和打卡重复计数。
+   * 行程分三档参与地图：
+   * - 已结束（completed / 结束日期已过）→ 计入「已去过」，和打卡同色
+   * - selected 且还没结束 → 计入「出发中」，地图上用绿色单独标注
+   * - 其他（生成中 / 待选择）与已删除 → 不点亮
    */
+  const visitedTrips = trips.filter((trip) =>
+    isTripFinished(trip.status, trip.endDate),
+  );
+  const plannedTrips = trips.filter(
+    (trip) =>
+      trip.status === "selected" &&
+      !isTripFinished(trip.status, trip.endDate),
+  );
+
   const provinceCount = new Map<string, number>(
     provinces.map((item) => [item.label, item.count] as [string, number]),
   );
-  for (const trip of trips) {
-    const candidates = [
-      trip.destination,
-      ...parseDestinationList(trip.destinations),
-    ];
-    for (const candidate of candidates) {
-      const region = resolveDestinationRegion(candidate);
-      if (!region) continue;
 
-      if (!provinceCount.has(region.province)) {
-        provinceCount.set(region.province, 1);
+  /** 把一批行程的目的地并入指定统计表（复用于「已去过」和「出发中」） */
+  function mergeTripRegions(
+    list: typeof trips,
+    provinceTarget: Map<string, number>,
+    cityTarget: Map<string, Map<string, number>>,
+  ) {
+    for (const trip of list) {
+      const candidates = [
+        trip.destination,
+        ...parseDestinationList(trip.destinations),
+      ];
+      for (const candidate of candidates) {
+        const region = resolveDestinationRegion(candidate);
+        if (!region) continue;
+        if (!provinceTarget.has(region.province)) {
+          provinceTarget.set(region.province, 1);
+        }
+        // 目的地只写到省一级（「西藏自治区」）时 city 为空，跳过市级统计
+        if (!region.city) continue;
+        let cityMap = cityTarget.get(region.province);
+        if (!cityMap) {
+          cityMap = new Map();
+          cityTarget.set(region.province, cityMap);
+        }
+        const key = cityKey(region.city);
+        if (!cityMap.has(key)) cityMap.set(key, 1);
       }
-
-      let cityMap = cityTallyByProvince.get(region.province);
-      if (!cityMap) {
-        cityMap = new Map();
-        cityTallyByProvince.set(region.province, cityMap);
-      }
-      if (!cityMap.has(region.city)) cityMap.set(region.city, 1);
     }
   }
+
+  // 已完成行程并入「已去过」
+  mergeTripRegions(visitedTrips, provinceCount, cityTallyByProvince);
+
+  // 计划中的行程单独统计
+  const plannedProvinceCount = new Map<string, number>();
+  const plannedCityByProvince = new Map<string, Map<string, number>>();
+  mergeTripRegions(plannedTrips, plannedProvinceCount, plannedCityByProvince);
 
   const provinceList = Array.from(provinceCount, ([label, count]) => ({
     label,
@@ -318,6 +385,20 @@ export default async function FootprintsPage({
       : [];
     return { name: p.label, count: p.count, cities };
   });
+
+  /** 出发中的省份（已经去过的省份不再重复算作「出发中」） */
+  const plannedRegions = Array.from(plannedProvinceCount, ([label, count]) => {
+    const cityMap = plannedCityByProvince.get(label);
+    const cities = cityMap
+      ? Array.from(cityMap, ([name, cityCount]) => ({
+          name,
+          count: cityCount,
+        })).sort((a, b) => b.count - a.count)
+      : [];
+    return { name: label, count, cities };
+  }).filter(
+    (item) => !provinceList.some((visited) => isSameRegion(visited.label, item.name)),
+  );
 
   const countries = tally(checkIns.map((item) => item.country || "中国"));
   const years = tally(
@@ -345,11 +426,12 @@ export default async function FootprintsPage({
   });
 
   const passportCityMap = new Map<string, PassportCity>();
-  tripRows.forEach((trip) => {
+  // 护照只盖「已结束」的行程：计划中的目的地还没去，不能提前盖章
+  visitedTrips.forEach((trip) => {
     const key = stripCitySuffix(trip.destination ?? "");
     if (!key) return;
 
-    const date = (trip.startDate ?? trip.createdAt).toISOString().slice(0, 10);
+    const date = toDateKey(trip.startDate ?? trip.createdAt);
     const ticket = ticketByCity.get(key);
     const existing = passportCityMap.get(key);
 
@@ -368,10 +450,16 @@ export default async function FootprintsPage({
     });
   });
 
-  // 只有打卡、没有对应行程的城市也补进护照
+  // 只有打卡、没有对应行程的城市也补进护照（未结束行程里的打卡同样先不盖章）
+  const finishedCityKeys = new Set(
+    finishedCheckIns
+      .map((item) => stripCitySuffix(item.city ?? ""))
+      .filter(Boolean),
+  );
   tickets.forEach((ticket) => {
     const key = stripCitySuffix(ticket.cityName);
     if (!key || passportCityMap.has(key)) return;
+    if (!finishedCityKeys.has(key)) return;
     passportCityMap.set(key, {
       city: ticket.cityName,
       date: ticket.firstVisitDate.slice(0, 10),
@@ -383,7 +471,7 @@ export default async function FootprintsPage({
     passportCityMap.values(),
   ).sort((a, b) => a.date.localeCompare(b.date));
 
-  const tripTimestamps = tripRows.map((trip) =>
+  const tripTimestamps = visitedTrips.map((trip) =>
     (trip.startDate ?? trip.createdAt).getTime(),
   );
   const issuedAt = new Date(
@@ -418,7 +506,7 @@ export default async function FootprintsPage({
     issueDate: formatPassportDate(issuedAt),
     validUntil: formatPassportDate(expiresAt),
     hometown,
-    totalTrips: tripRows.length,
+    totalTrips: visitedTrips.length,
     avatarStyle: account?.avatarStyle ?? "sunset",
   };
 
@@ -498,6 +586,7 @@ export default async function FootprintsPage({
         }}
         /** 省份+市级打卡明细（用于 ECharts 市级下钻点亮） */
         visitedRegions={provincesWithCities}
+        plannedRegions={plannedRegions}
         tickets={tickets}
         gallery={gallery}
         passport={passport}

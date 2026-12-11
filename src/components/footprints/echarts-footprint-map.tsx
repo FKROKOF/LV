@@ -64,6 +64,14 @@ export function collectCities(
   return region?.cities ?? [];
 }
 
+/** 取出某个省份下「计划中」的城市明细 */
+export function collectPlannedCities(
+  regions: RegionVisit[],
+  provinceName: string,
+): CityVisit[] {
+  return collectCities(regions, provinceName);
+}
+
 /** 解析 GeoJSON feature 的中心点，兼容 "lng lat" / [lng, lat] / centroid */
 function parseCenter(properties: any): { lng?: number; lat?: number } {
   const raw = properties?.center ?? properties?.centroid;
@@ -116,9 +124,12 @@ function buildGreenTheme(echarts: any) {
 export function EchartsFootprintMap({
   visitedProvinces = [],
   visitedRegions = [],
+  plannedRegions = [],
 }: {
   visitedProvinces?: ProvinceVisit[];
   visitedRegions?: RegionVisit[];
+  /** 计划中（已定行程、还没出发）的目的地：绿色「出发中」 */
+  plannedRegions?: RegionVisit[];
 }) {
   // ===== SSR 守卫（阶段一核心）=====
   const isClient = typeof window !== "undefined";
@@ -143,8 +154,17 @@ export function EchartsFootprintMap({
   );
 
   // 用 ref 保存最新数据，避免 boot() 只执行一次时闭包拿到旧 props
-  const dataRef = useRef({ provinces, visitedRegions });
-  dataRef.current = { provinces, visitedRegions };
+  const dataRef = useRef({ provinces, visitedRegions, plannedRegions });
+  dataRef.current = { provinces, visitedRegions, plannedRegions };
+
+  /** 计划中且尚未去过的省份（会在地图上显示为绿色「出发中」） */
+  const plannedOnly = plannedRegions.filter(
+    (item) =>
+      !provinces.some(
+        (visited) =>
+          visited.name === item.name || isSameRegion(visited.name, item.name),
+      ),
+  );
 
   /**
    * 数据内容签名：props 里的数组每次渲染都是新引用，
@@ -165,8 +185,18 @@ export function EchartsFootprintMap({
       )
       .sort()
       .join("|");
-    return `${p}__${r}`;
-  }, [visitedProvinces, visitedRegions]);
+    const q = plannedRegions
+      .map(
+        (item) =>
+          `${item.name}:${item.count}:${item.cities
+            .map((city) => `${city.name}#${city.count}`)
+            .sort()
+            .join(",")}`,
+      )
+      .sort()
+      .join("|");
+    return `${p}__${r}__${q}`;
+  }, [visitedProvinces, visitedRegions, plannedRegions]);
 
   /** 当前所在层级，供数据变化后原地重绘使用 */
   const levelRef = useRef<{ level: Level; mapName: string; province: string }>({
@@ -268,7 +298,19 @@ export function EchartsFootprintMap({
         ? dataRef.current.provinces
         : collectCities(dataRef.current.visitedRegions, provinceName);
 
-    chart.setOption(buildOption(json, nextMapName, nextLevel, visits, echarts), true);
+    // 同一层级的「出发中」数据（计划中且未去过的目的地）
+    const planned =
+      nextLevel === "country"
+        ? dataRef.current.plannedRegions
+        : collectPlannedCities(
+            dataRef.current.plannedRegions,
+            provinceName,
+          );
+
+    chart.setOption(
+      buildOption(json, nextMapName, nextLevel, visits, echarts, planned),
+      true,
+    );
     bindClick(nextLevel);
   }
 
@@ -351,8 +393,12 @@ export function EchartsFootprintMap({
       currentLevel === "country"
         ? dataRef.current.provinces
         : collectCities(dataRef.current.visitedRegions, province);
+    const planned =
+      currentLevel === "country"
+        ? dataRef.current.plannedRegions
+        : collectPlannedCities(dataRef.current.plannedRegions, province);
     chart.setOption(
-      buildOption(geoJson, mapName, currentLevel, visits, echarts),
+      buildOption(geoJson, mapName, currentLevel, visits, echarts, planned),
       true,
     );
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -365,8 +411,13 @@ export function EchartsFootprintMap({
   // 省级视图 = 该省的市级地图（绿色发光）
   const isCityView = level === "province";
   const titleBadge = isNational
-    ? provinces.length > 0
-      ? `${provinces.length} 个省份去过`
+    ? provinces.length > 0 || plannedOnly.length > 0
+      ? [
+          provinces.length > 0 ? `${provinces.length} 个省份去过` : null,
+          plannedOnly.length > 0 ? `${plannedOnly.length} 个出发中` : null,
+        ]
+          .filter(Boolean)
+          .join(" · ")
       : "还没有点亮任何省份"
     : `${currentProvinceName || "省级"} · 市级视图`;
 
@@ -434,31 +485,40 @@ export function EchartsFootprintMap({
           ) : null}
 
           {/* 没有任何足迹时给出引导，而不是点亮一片假省份 */}
-          {mounted && !loading && !error && isNational && provinces.length === 0 ? (
+          {mounted && !loading && !error && isNational && provinces.length === 0 && plannedOnly.length === 0 ? (
             <div className="pointer-events-none absolute inset-x-0 top-1/2 z-10 flex -translate-y-1/2 justify-center px-6">
               <p className="rounded-full border border-slate-600/60 bg-[#0B1220]/85 px-4 py-2 text-center text-xs text-slate-300 backdrop-blur">
-                还没有足迹 · 点任意省份可以浏览，去过的地方会自动点亮
+                还没有足迹 · 点任意省份可以浏览，去过的会亮成橙色、计划中的亮成绿色
               </p>
             </div>
           ) : null}
 
-          {/* 图例 */}
+          {/* 图例：已去过（橙） / 出发中（绿） / 未标记（灰） */}
           {mounted && !loading && !error ? (
             <div className="pointer-events-none absolute bottom-3 right-3 z-10 rounded-lg bg-[#0B1220]/75 px-3 py-2 text-[11px] text-slate-300 backdrop-blur">
               <div className="mb-1 flex items-center gap-2">
                 <span
-                  className="inline-block h-3 w-3 rounded-sm"
+                  className="inline-block h-2.5 w-2.5 rounded-full"
                   style={{
-                    background: isCityView
-                      ? "linear-gradient(0deg,#166534,#4ade80)"
-                      : "linear-gradient(135deg,#fb923c,#ef4444)",
+                    background: "linear-gradient(135deg,#fb923c,#ef4444)",
+                    boxShadow: "0 0 6px rgba(251,146,60,0.7)",
                   }}
                 />
                 {isCityView ? "已打卡的市" : "已去过"}
               </div>
+              <div className="mb-1 flex items-center gap-2">
+                <span
+                  className="inline-block h-2.5 w-2.5 rounded-full"
+                  style={{
+                    background: "linear-gradient(135deg,#4ade80,#15803d)",
+                    boxShadow: "0 0 6px rgba(74,222,128,0.7)",
+                  }}
+                />
+                出发中
+              </div>
               <div className="flex items-center gap-2">
                 <span
-                  className="inline-block h-3 w-3 rounded-sm border border-slate-600"
+                  className="inline-block h-2.5 w-2.5 rounded-full border border-slate-600"
                   style={{ background: "#1e293b" }}
                 />
                 未标记
@@ -480,84 +540,112 @@ export function buildOption(
   level: Level,
   visits: any[],
   echarts: any,
+  planned: any[] = [],
 ): any {
   const features: any[] = geoJson.features ?? [];
-  // 省级视图渲染的是该省的市级地图 → 绿色发光主题
   const isCityView = level === "province";
-  const theme = isCityView ? buildGreenTheme(echarts) : buildWarmTheme(echarts);
+  // 已去过：橙红；出发中（计划中未去）：绿色
+  const visitedTheme = buildWarmTheme(echarts);
+  const plannedTheme = buildGreenTheme(echarts);
+
+  const matchRegion = (list: any[], featureName: string) =>
+    list.find((v: any) => v.name === featureName) ??
+    list.find((v: any) => isSameRegion(v?.name ?? "", featureName));
 
   // 阶段二：以 GeoJSON 的标准地名为准（自动带「市 / 地区 / 盟」后缀），
   // 与数据库里的短地名（如「哈尔滨」）按去后缀规则匹配
   const mapData = features.map((f: any) => {
     const featureName: string = f.properties?.name ?? "";
 
-    const match =
-      visits.find((v: any) => v.name === featureName) ??
-      visits.find((v: any) => isSameRegion(v?.name ?? "", featureName));
+    const visited = matchRegion(visits, featureName);
+    const plannedMatch = matchRegion(planned, featureName);
 
-    const value = Number(match?.count ?? match?.value ?? 0) || 0;
+    const value = Number(visited?.count ?? visited?.value ?? 0) || 0;
+    const plannedValue = Number(plannedMatch?.count ?? 0) || 0;
+    // 去过优先于出发中：同一个省既有回忆又有新计划时，仍显示「已去过」
+    const state: "visited" | "planned" | "none" =
+      value > 0 ? "visited" : plannedValue > 0 ? "planned" : "none";
     const { lng, lat } = parseCenter(f.properties);
 
     return {
       name: featureName,
       value,
+      plannedValue,
+      state,
       adcode: f.properties?.adcode,
       lng,
       lat,
     };
   });
 
-  // 传给地图的 series.data（name 使用 GeoJSON 标准名称，value 为打卡次数）
+  // 传给地图的 series.data（name 使用 GeoJSON 标准名称）
   const seriesData = mapData.map((d: any) => ({
     name: d.name,
-    value: d.value,
+    value: d.state === "planned" ? d.plannedValue : d.value,
     adcode: d.adcode,
   }));
 
-  const litRegions = mapData.filter((d: any) => d.value > 0);
+  const litRegions = mapData.filter((d: any) => d.state !== "none");
 
-  // geo.regions：只给「去过的市」上绿色渐变 + 光晕
-  const regions = litRegions.map((d: any) => ({
-    name: d.name,
-    label: {
-      // 全国视图只标注去过的省份，避免 30+ 个省名挤在一起错位重叠
-      show: true,
-      color: "#ffe4c4",
-      fontSize: isCityView ? 11 : 10,
-      fontWeight: 600,
-    },
-    itemStyle: {
-      areaColor: theme.visitedGradient,
-      borderColor: theme.borderVisited,
-      borderWidth: isCityView ? 1 : 0.8,
-      shadowBlur: isCityView ? 20 : 16,
-      shadowColor: theme.glowColor,
-    },
-    emphasis: {
+  // geo.regions：已去过 = 橙红渐变 + 光晕；出发中 = 绿色渐变 + 虚线描边
+  const regions = litRegions.map((d: any) => {
+    const isVisited = d.state === "visited";
+    const theme = isVisited ? visitedTheme : plannedTheme;
+    return {
+      name: d.name,
       label: {
+        // 全国视图只标注点亮过的区域，避免 30+ 个省名挤在一起错位重叠
         show: true,
-        color: "#ffffff",
-        fontSize: 13,
-        fontWeight: 700,
+        color: isVisited ? "#ffe4c4" : "#dcfce7",
+        fontSize: isCityView ? 11 : 10,
+        fontWeight: 600,
       },
       itemStyle: {
-        areaColor: theme.emphasisGradient,
-        borderColor: "#ffffff",
-        borderWidth: 1.2,
-        shadowBlur: isCityView ? 32 : 26,
-        shadowColor: theme.glowStrong,
+        areaColor: theme.visitedGradient,
+        borderColor: theme.borderVisited,
+        borderWidth: isVisited ? (isCityView ? 1 : 0.8) : 1.2,
+        borderType: isVisited ? "solid" : "dashed",
+        shadowBlur: isVisited ? (isCityView ? 20 : 16) : 10,
+        shadowColor: theme.glowColor,
       },
-    },
-  }));
+      emphasis: {
+        label: {
+          show: true,
+          color: "#ffffff",
+          fontSize: 13,
+          fontWeight: 700,
+        },
+        itemStyle: {
+          areaColor: theme.emphasisGradient,
+          borderColor: "#ffffff",
+          borderWidth: 1.2,
+          shadowBlur: isVisited ? (isCityView ? 32 : 26) : 18,
+          shadowColor: theme.glowStrong,
+        },
+      },
+    };
+  });
 
-  // 涟漪散点：仅去过的城市中心
+  // 涟漪散点：仅去过的区域；出发中的区域用不闪的小绿点
   const rippleData = litRegions.filter(
-    (d: any) => typeof d.lng === "number" && typeof d.lat === "number",
+    (d: any) =>
+      d.state === "visited" &&
+      typeof d.lng === "number" &&
+      typeof d.lat === "number",
+  );
+  const plannedDots = litRegions.filter(
+    (d: any) =>
+      d.state === "planned" &&
+      typeof d.lng === "number" &&
+      typeof d.lat === "number",
   );
 
   // geo 区域的 tooltip 不携带 value，用名称查找点亮次数
   const countByName = new Map<string, number>(
     seriesData.map((d: any) => [d.name, d.value]),
+  );
+  const stateByName = new Map<string, string>(
+    mapData.map((d: any) => [d.name, d.state]),
   );
 
   return {
@@ -570,11 +658,17 @@ export function buildOption(
       borderColor: "rgba(148, 163, 184, 0.3)",
       textStyle: { color: "#e2e8f0", fontSize: 12 },
       formatter: (p: any) => {
+        const name = p?.name ?? "";
+        const state = stateByName.get(name) ?? "none";
         const raw = Array.isArray(p?.value) ? p.value[2] : p?.value;
-        const count = Number(raw) || countByName.get(p?.name ?? "") || 0;
-        return `<strong>${p?.name ?? ""}</strong><br/>打卡：${
-          count > 0 ? `${count} 次` : "未去过"
-        }`;
+        const count = Number(raw) || countByName.get(name) || 0;
+        if (state === "planned") {
+          return `<strong>${name}</strong><br/>出发中 · 计划前往`;
+        }
+        if (state === "visited") {
+          return `<strong>${name}</strong><br/>打卡：${count} 次`;
+        }
+        return `<strong>${name}</strong><br/>未标记`;
       },
     },
     geo: {
@@ -602,17 +696,17 @@ export function buildOption(
           fontWeight: 700,
         },
         itemStyle: {
-          areaColor: theme.emphasisGradient,
-          borderColor: theme.borderVisited,
+          areaColor: visitedTheme.emphasisGradient,
+          borderColor: visitedTheme.borderVisited,
           shadowBlur: 28,
-          shadowColor: theme.glowStrong,
+          shadowColor: visitedTheme.glowStrong,
         },
       },
       regions,
       tooltip: { show: true },
     },
-    series:
-      rippleData.length > 0
+    series: [
+      ...(rippleData.length > 0
         ? [
             {
               name: "打卡涟漪",
@@ -631,9 +725,9 @@ export function buildOption(
               },
               showEffectOn: "render",
               itemStyle: {
-                color: theme.scatterColor,
+                color: visitedTheme.scatterColor,
                 shadowBlur: 14,
-                shadowColor: theme.glowStrong,
+                shadowColor: visitedTheme.glowStrong,
               },
               data: rippleData.map((d: any) => ({
                 name: d.name,
@@ -642,6 +736,33 @@ export function buildOption(
               })),
             },
           ]
-        : [],
+        : []),
+      // 出发中：静态小绿点，和「已去过」的橙红涟漪区分开
+      ...(plannedDots.length > 0
+        ? [
+            {
+              name: "出发中",
+              type: "scatter",
+              coordinateSystem: "geo",
+              geoIndex: 0,
+              zlevel: 2,
+              symbol: "circle",
+              symbolSize: isCityView ? 7 : 8,
+              itemStyle: {
+                color: "#4ade80",
+                borderColor: "#dcfce7",
+                borderWidth: 1,
+                shadowBlur: 10,
+                shadowColor: plannedTheme.glowStrong,
+              },
+              data: plannedDots.map((d: any) => ({
+                name: d.name,
+                value: [d.lng, d.lat, d.plannedValue],
+                adcode: d.adcode,
+              })),
+            },
+          ]
+        : []),
+    ],
   };
 }

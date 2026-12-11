@@ -3,6 +3,8 @@ import { redirect } from "next/navigation";
 import { authOptions } from "@/lib/auth";
 import { prisma } from "@/lib/prisma";
 import { maskAccount } from "@/lib/format";
+import { isTripFinished } from "@/lib/constants";
+import { resolveDestinationRegion } from "@/lib/region";
 import { PageBackdrop } from "@/components/layout/page-backdrop";
 import { ProfileView } from "@/components/profile/profile-view";
 import pkg from "../../../../package.json";
@@ -25,22 +27,48 @@ export default async function ProfilePage() {
   });
   if (!user) redirect("/login");
 
-  const [checkIns, completedTrips, photos] = await Promise.all([
+  const [checkIns, trips, photoMetaCount] = await Promise.all([
     prisma.checkIn.findMany({
       where: { userId: session.user.id },
-      select: { city: true },
+      select: { tripId: true, city: true, photos: true },
     }),
-    prisma.trip.count({
-      where: { userId: session.user.id, status: "completed" },
+    prisma.trip.findMany({
+      where: { userId: session.user.id },
+      select: { id: true, destination: true, status: true, endDate: true },
     }),
     prisma.photoMeta.count({ where: { trip: { userId: session.user.id } } }),
   ]);
 
-  const cities = new Set(
-    checkIns
-      .map((item) => item.city?.trim())
-      .filter((city): city is string => Boolean(city)),
-  ).size;
+  // 与「拾光」保持一致：手动完成的行程 + 结束日期已过的行程都算走完的旅程
+  const finishedTrips = trips.filter((trip) =>
+    isTripFinished(trip.status, trip.endDate),
+  );
+
+  const cities = new Set<string>();
+  // 和足迹地图同一口径：行程结束后，这次行程里的打卡才算「去过」
+  const finishedTripIds = new Set(finishedTrips.map((trip) => trip.id));
+  checkIns
+    .filter((item) => finishedTripIds.has(item.tripId))
+    .forEach((item) => {
+      const city = item.city?.trim();
+      if (city) cities.add(city);
+    });
+  finishedTrips.forEach((trip) => {
+    const region = resolveDestinationRegion(trip.destination ?? "");
+    if (region?.city) cities.add(region.city);
+  });
+
+  // 照片 = 相册导入（PhotoMeta）+ 打卡随手上传（CheckIn.photos JSON）
+  let checkInPhotoCount = 0;
+  checkIns.forEach((item) => {
+    try {
+      const list = JSON.parse(item.photos || "[]");
+      if (Array.isArray(list)) checkInPhotoCount += list.length;
+    } catch {
+      // 历史脏数据忽略即可
+    }
+  });
+
   return (
     <div className="relative isolate mx-auto max-w-3xl px-4 py-8 sm:px-6">
       <PageBackdrop variant="mist" />
@@ -59,7 +87,11 @@ export default async function ProfilePage() {
         avatarStyle={user.avatarStyle}
         contactEmail={user.contactEmail ?? ""}
         contactPhone={user.contactPhone ?? ""}
-        stats={{ cities, photos, trips: completedTrips }}
+        stats={{
+          cities: cities.size,
+          photos: photoMetaCount + checkInPhotoCount,
+          trips: finishedTrips.length,
+        }}
         version={pkg.version}
       />
     </div>
