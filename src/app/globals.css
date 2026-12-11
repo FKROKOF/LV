@@ -46,34 +46,50 @@
 
   /* 春：薄荷气息 */
   [data-theme="spring"] {
-    --secondary: 158 42% 96.5%;
-    --muted: 160 30% 97%;
-    --accent: 158 44% 94%;
-    --accent-foreground: 165 30% 26%;
+    --secondary: 158 46% 94.5%;
+    --muted: 160 33% 95.5%;
+    --accent: 158 50% 91%;
+    --accent-foreground: 165 32% 25%;
+    /* 大面积装饰色统一偏新绿 */
+    --sky: 168 60% 50%;
+    --lavender: 158 42% 72%;
+    --mint: 162 48% 42%;
   }
 
   /* 夏：海岸空气感 */
   [data-theme="summer"] {
-    --secondary: 199 58% 96.5%;
-    --muted: 200 35% 97%;
-    --accent: 198 62% 94%;
+    --secondary: 199 62% 94.5%;
+    --muted: 200 38% 95.5%;
+    --accent: 198 66% 91%;
     --accent-foreground: 202 50% 26%;
+    /* 大面积装饰色统一偏海水蓝，切换主题时页面渐变与光晕明显变化 */
+    --sky: 200 84% 50%;
+    --lavender: 197 60% 70%;
+    --mint: 186 58% 43%;
   }
 
   /* 秋：暖阳色调 */
   [data-theme="autumn"] {
-    --secondary: 33 55% 96.5%;
-    --muted: 32 36% 97%;
-    --accent: 31 62% 94%;
+    --secondary: 33 60% 94.5%;
+    --muted: 32 40% 95.5%;
+    --accent: 31 66% 91%;
     --accent-foreground: 24 45% 28%;
+    /* 大面积装饰色统一偏琥珀暖橙 */
+    --sky: 33 80% 52%;
+    --lavender: 23 66% 72%;
+    --mint: 29 60% 45%;
   }
 
   /* 冬：清透冰蓝 */
   [data-theme="winter"] {
-    --secondary: 210 50% 97%;
-    --muted: 212 30% 97.5%;
-    --accent: 210 58% 95%;
+    --secondary: 210 54% 95%;
+    --muted: 212 34% 96%;
+    --accent: 210 62% 92%;
     --accent-foreground: 215 45% 28%;
+    /* 大面积装饰色统一偏冰蓝 */
+    --sky: 212 62% 55%;
+    --lavender: 205 50% 76%;
+    --mint: 201 46% 46%;
   }
   .maplibregl-popup-content {
     @apply bg-transparent! shadow-none! p-0! rounded-none!;
