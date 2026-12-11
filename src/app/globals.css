@@ -540,6 +540,16 @@ html.theme-transition *::after {
   display: none;
 }
 
+/* 隐藏 Netlify 免费计划自动注入的「Powered by Netlify」徽标
+   它在页面右下角生成 iframe#nl-badge-frame，会压住「创建」浮动按钮。
+   仅在线上生效，本地开发环境不会出现该元素。 */
+#nl-badge-frame,
+iframe[title="Powered by Netlify"] {
+  display: none !important;
+  visibility: hidden !important;
+  pointer-events: none !important;
+}
+
 /* 尊重减少动态效果偏好 */
 @media (prefers-reduced-motion: reduce) {
   *,
