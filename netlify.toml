@@ -1,5 +1,8 @@
 [build]
-  command = "npm run build"
+  # 先跑数据库迁移再构建：曾在 2026-12-11 因漏跑迁移导致线上所有 User 查询
+  # 报 "column User.contactEmail does not exist"，登录直接失败。
+  # 迁移失败会阻断部署，比把坏版本发上线好。
+  command = "npx prisma migrate deploy && npm run build"
   publish = ".next"
 
 [build.environment]
