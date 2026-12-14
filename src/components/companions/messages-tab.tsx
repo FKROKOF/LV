@@ -1,14 +1,19 @@
 "use client";
 
+import { useEffect, useState } from "react";
 import type { LucideIcon } from "lucide-react";
-import { BellRing, Send, UserPlus, Users } from "lucide-react";
+import { BellRing, MessageCircleMore, Send, UserPlus, Users } from "lucide-react";
+import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { formatRelativeTime } from "@/lib/format";
 import { cn } from "@/lib/utils";
 import {
   messageText,
   type CompanionMessage,
+  type ConversationItem,
 } from "@/lib/companions";
+import { notifyUnreadChanged } from "@/components/layout/use-unread-count";
+import { ChatTab } from "./chat-tab";
 import { CompanionsEmptyState } from "./empty-state";
 
 const NOTICE_META: Record<
@@ -70,16 +75,141 @@ function noticeDescription(message: CompanionMessage) {
   return messageText(message.content, "note") ?? "查看详情";
 }
 
+/** 未读角标 */
+function Badge({ count }: { count: number }) {
+  if (count <= 0) return null;
+  return (
+    <span className="ml-1 flex h-4 min-w-4 items-center justify-center rounded-full bg-[hsl(var(--coral))] px-1 text-[10px] font-semibold text-white">
+      {count > 99 ? "99+" : count}
+    </span>
+  );
+}
+
 export function MessagesTab({
+  messages,
+  conversations,
+  processingId,
+  onAccept,
+  onDecline,
+  onConversationRead,
+  onNoticeRead,
+}: {
+  messages: CompanionMessage[];
+  conversations: ConversationItem[];
+  processingId: string | null;
+  onAccept: (friendshipId: string) => void;
+  onDecline: (friendshipId: string) => void;
+  onConversationRead: (key: string) => void;
+  onNoticeRead: (id: string) => void;
+}) {
+  const [segment, setSegment] = useState<"chat" | "notice">("chat");
+  // 通知也在本地维护一份：点一下就置已读，红点立刻消失，不等整页刷新
+  const [noticeList, setNoticeList] = useState(messages);
+  useEffect(() => {
+    setNoticeList(messages);
+  }, [messages]);
+  const unreadChats = conversations.reduce((sum, item) => sum + item.unread, 0);
+  const unreadNotices = noticeList.filter((message) => !message.isRead).length;
+
+  async function markNoticeRead(message: CompanionMessage) {
+    if (message.isRead) return;
+    // 好友申请必须点「同意 / 忽略」才算处理，光点卡片不能当已读，否则入口就没了
+    if (message.type === "friend_request") {
+      toast.info("点「同意」或「忽略」处理这条好友申请");
+      return;
+    }
+
+    setNoticeList((prev) =>
+      prev.map((item) =>
+        item.id === message.id ? { ...item, isRead: true } : item,
+      ),
+    );
+    onNoticeRead(message.id);
+
+    try {
+      const response = await fetch(
+        `/api/companions/messages/${message.id}/read`,
+        { method: "POST" },
+      );
+      if (!response.ok) throw new Error("标记已读失败");
+      // 必须等服务端真的写进去再通知导航栏，否则它会先拉到旧的未读数
+      notifyUnreadChanged();
+    } catch {
+      // 失败就把红点还回去，别让用户以为已经读过了
+      setNoticeList((prev) =>
+        prev.map((item) =>
+          item.id === message.id ? { ...item, isRead: false } : item,
+        ),
+      );
+      notifyUnreadChanged();
+      toast.error("标记已读失败，请稍后再试");
+    }
+  }
+
+  return (
+    <div className="space-y-3">
+      {/* 会话 / 通知 分段 */}
+      <div className="flex gap-1 rounded-full bg-muted/60 p-1">
+        <button
+          type="button"
+          onClick={() => setSegment("chat")}
+          className={cn(
+            "flex h-8 flex-1 items-center justify-center rounded-full text-[13px] transition-colors",
+            segment === "chat"
+              ? "bg-card font-medium text-foreground shadow-[0_6px_16px_-14px_hsl(222_26%_17%/0.6)]"
+              : "text-muted-foreground hover:text-foreground",
+          )}
+        >
+          <MessageCircleMore className="mr-1 h-3.5 w-3.5" />
+          聊天
+          <Badge count={unreadChats} />
+        </button>
+        <button
+          type="button"
+          onClick={() => setSegment("notice")}
+          className={cn(
+            "flex h-8 flex-1 items-center justify-center rounded-full text-[13px] transition-colors",
+            segment === "notice"
+              ? "bg-card font-medium text-foreground shadow-[0_6px_16px_-14px_hsl(222_26%_17%/0.6)]"
+              : "text-muted-foreground hover:text-foreground",
+          )}
+        >
+          <BellRing className="mr-1 h-3.5 w-3.5" />
+          通知
+          <Badge count={unreadNotices} />
+        </button>
+      </div>
+
+      {segment === "chat" ? (
+        <ChatTab
+          conversations={conversations}
+          onConversationRead={onConversationRead}
+        />
+      ) : (
+        <NoticeList
+          messages={noticeList}
+          processingId={processingId}
+          onAccept={onAccept}
+          onDecline={onDecline}
+          onRead={markNoticeRead}
+        />
+      )}
+    </div>
+  );
+}
+
+function NoticeList({
   messages,
   processingId,
   onAccept,
   onDecline,
+  onRead,
 }: {
   messages: CompanionMessage[];
   processingId: string | null;
   onAccept: (friendshipId: string) => void;
   onDecline: (friendshipId: string) => void;
+  onRead: (message: CompanionMessage) => void;
 }) {
   if (messages.length === 0) {
     return (
@@ -100,14 +230,27 @@ export function MessagesTab({
           message.type === "friend_request"
             ? messageText(message.content, "friendshipId")
             : undefined;
-        const showActions =
-          Boolean(friendshipId) && !message.isRead;
+        const showActions = Boolean(friendshipId) && !message.isRead;
         const busy = Boolean(friendshipId) && processingId === friendshipId;
 
         return (
           <div
             key={message.id}
-            className="rounded-2xl border border-border/60 bg-card p-4 shadow-[0_12px_30px_-24px_hsl(222_26%_17%/0.45)]"
+            role={message.isRead ? undefined : "button"}
+            tabIndex={message.isRead ? undefined : 0}
+            aria-label={message.isRead ? undefined : "点一下标记为已读"}
+            onClick={() => onRead(message)}
+            onKeyDown={(event) => {
+              if (message.isRead) return;
+              if (event.key === "Enter" || event.key === " ") {
+                event.preventDefault();
+                onRead(message);
+              }
+            }}
+            className={cn(
+              "rounded-2xl border border-border/60 bg-card p-4 shadow-[0_12px_30px_-24px_hsl(222_26%_17%/0.45)] transition-colors",
+              !message.isRead && "cursor-pointer hover:bg-accent/40",
+            )}
           >
             <div className="flex items-start gap-3">
               <span
@@ -144,7 +287,10 @@ export function MessagesTab({
                         size="sm"
                         className="h-7 rounded-full px-3 text-xs"
                         disabled={busy}
-                        onClick={() => onAccept(friendshipId)}
+                        onClick={(event) => {
+                          event.stopPropagation();
+                          onAccept(friendshipId);
+                        }}
                       >
                         同意
                       </Button>
@@ -154,7 +300,10 @@ export function MessagesTab({
                         variant="ghost"
                         className="h-7 rounded-full px-3 text-xs"
                         disabled={busy}
-                        onClick={() => onDecline(friendshipId)}
+                        onClick={(event) => {
+                          event.stopPropagation();
+                          onDecline(friendshipId);
+                        }}
                       >
                         忽略
                       </Button>

@@ -80,6 +80,7 @@ export async function POST(request: Request) {
         origin: source.origin,
         destination: source.destination,
         destinations: source.destinations,
+        destRegions: source.destRegions,
         days: source.days,
         budget: source.budget,
         budgetAmount: source.budgetAmount,

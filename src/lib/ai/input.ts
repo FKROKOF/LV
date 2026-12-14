@@ -12,7 +12,7 @@ import {
   type TravelPace,
 } from "@/lib/constants";
 import type { GenerateInput } from "@/lib/ai/prompt";
-import { convergeRegionName } from "@/lib/region";
+import { convergeRegionName, resolveDestinationRegion } from "@/lib/region";
 import { TRIP_DAY_MAX, TRIP_DAY_MIN } from "@/config/trip-rules";
 
 export type ParseInputResult =
@@ -65,6 +65,39 @@ export function parseGenerateInput(body: unknown): ParseInputResult {
   const origin = convergeRegionName(
     typeof raw.origin === "string" ? raw.origin : "",
   ).slice(0, 30);
+
+  /**
+   * 目的地城市提示：在联想框里选中门店 / 景区时，高德会带回「天津市」这种城市名，
+   * 前端按「目的地原名 → 城市」提交上来。名字本身能解析成省份的（「杭州」）优先用名字，
+   * 只有「LO新世界百货店(东马路店)」这类 POI 才需要这份提示。
+   */
+  const cityHints = new Map<string, string>();
+  const rawCityHints = raw.destinationCities;
+  if (
+    rawCityHints &&
+    typeof rawCityHints === "object" &&
+    !Array.isArray(rawCityHints)
+  ) {
+    for (const [key, value] of Object.entries(
+      rawCityHints as Record<string, unknown>,
+    )) {
+      if (typeof value !== "string") continue;
+      const name = key.trim();
+      const city = value.trim();
+      if (!name || !city || name.length > 60 || city.length > 30) continue;
+      // 同时按原名与收敛后的行政区名登记，避免「北京市人民政府(旧址)」这类写法对不上
+      cityHints.set(name, city);
+      const converged = convergeRegionName(name);
+      if (converged) cityHints.set(converged, city);
+    }
+  }
+
+  const destRegions = destinations.flatMap((name) => {
+    const region =
+      resolveDestinationRegion(name) ??
+      resolveDestinationRegion(cityHints.get(name) ?? "");
+    return region ? [{ name, province: region.province, city: region.city }] : [];
+  });
 
   const days = Number(raw.days);
   if (
@@ -207,6 +240,7 @@ export function parseGenerateInput(body: unknown): ParseInputResult {
       origin: origin || undefined,
       destination,
       destinations,
+      destRegions,
       days,
       budget,
       budgetAmount,

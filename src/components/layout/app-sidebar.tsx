@@ -7,6 +7,7 @@ import { signOut, useSession } from "next-auth/react";
 import { CircleUser, Compass, LayoutGrid, LogOut, Route, Users } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { AvatarPicker } from "@/components/layout/avatar-picker";
+import { useUnreadCount } from "@/components/layout/use-unread-count";
 
 const NAV_ITEMS = [
   { href: "/dashboard", label: "首页", icon: LayoutGrid, match: "exact" },
@@ -31,6 +32,8 @@ export function AppSidebar({
   // 与顶栏一致：跟着会话实时变，换头像不需要刷新整页
   const { data: session } = useSession();
   const liveAvatarStyle = session?.user?.avatarStyle || avatarStyle;
+  // 有未读私聊 / 通知时，在「同行旅伴」上挂个红点数字
+  const unreadCount = useUnreadCount();
 
   return (
     <aside className="fixed inset-y-0 left-0 z-40 hidden w-64 flex-col border-r border-white/50 bg-card/65 backdrop-blur-2xl md:flex">
@@ -92,6 +95,14 @@ export function AppSidebar({
               />
               <Icon className={cn("h-[18px] w-[18px] shrink-0", active && "text-primary")} />
               {item.label}
+              {item.href === "/companions" && unreadCount > 0 ? (
+                <span
+                  className="ml-auto flex h-4 min-w-4 items-center justify-center rounded-full bg-[hsl(var(--coral))] px-1 text-[10px] font-semibold leading-none text-white"
+                  aria-label={`${unreadCount} 条未读消息`}
+                >
+                  {unreadCount > 99 ? "99+" : unreadCount}
+                </span>
+              ) : null}
             </Link>
           );
         })}

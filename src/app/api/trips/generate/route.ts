@@ -118,6 +118,9 @@ export async function POST(request: Request) {
         origin: input.origin ?? null,
         destination: input.destination,
         destinations: JSON.stringify(input.destinations),
+        destRegions: input.destRegions?.length
+          ? JSON.stringify(input.destRegions)
+          : null,
         days: input.days,
         budget: input.budget,
         budgetAmount: input.budgetAmount,

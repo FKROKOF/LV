@@ -8,7 +8,10 @@ import { formatDate, toDateKey } from "@/lib/format";
 import { isTripFinished } from "@/lib/constants";
 import { loadTicketViews } from "@/lib/tickets-data";
 import { cityHash } from "@/lib/tickets";
-import { isSameRegion, resolveDestinationRegion } from "@/lib/region";
+import {
+  isSameRegion,
+  resolveTripDestinations,
+} from "@/lib/region";
 import { Button } from "@/components/ui/button";
 import { FootprintsMoments } from "@/components/footprints/footprints-moments";
 import { PageBackdrop } from "@/components/layout/page-backdrop";
@@ -45,18 +48,6 @@ function parsePhotos(raw: string): string[] {
 }
 
 /** 行程可填写多个目的地，存的是 JSON 数组字符串 */
-function parseDestinationList(raw: string | null | undefined): string[] {
-  if (!raw) return [];
-  try {
-    const parsed = JSON.parse(raw);
-    return Array.isArray(parsed)
-      ? parsed.filter((item): item is string => typeof item === "string")
-      : [];
-  } catch {
-    return [];
-  }
-}
-
 /**
  * 市级名称归一：高德返回「成都市」，行程目的地可能是「成都」，
  * 不去后缀会在同一个省里出现两条重复城市。
@@ -146,6 +137,7 @@ export default async function FootprintsPage({
         title: true,
         destination: true,
         destinations: true,
+        destRegions: true,
         origin: true,
         startDate: true,
         createdAt: true,
@@ -340,13 +332,9 @@ export default async function FootprintsPage({
     cityTarget: Map<string, Map<string, number>>,
   ) {
     for (const trip of list) {
-      const candidates = [
-        trip.destination,
-        ...parseDestinationList(trip.destinations),
-      ];
-      for (const candidate of candidates) {
-        const region = resolveDestinationRegion(candidate);
-        if (!region) continue;
+      // 目的地可能是门店 / 景区名（「LO新世界百货店(东马路店)」），
+      // 单看名字推不出省份，所以优先用建行程时一起存下的省市
+      for (const region of resolveTripDestinations(trip)) {
         if (!provinceTarget.has(region.province)) {
           provinceTarget.set(region.province, 1);
         }

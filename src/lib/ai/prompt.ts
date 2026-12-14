@@ -19,6 +19,8 @@ export type GenerateInput = {
   origin?: string;
   destination: string;
   destinations: string[];
+  /** 目的地所属省市（与 destinations 对齐，解析不出省份的项不进这个数组） */
+  destRegions?: { name: string; province: string; city: string }[];
   days: number;
   budget: BudgetValue;
   budgetAmount: number;

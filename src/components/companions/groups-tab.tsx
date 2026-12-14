@@ -11,6 +11,7 @@ import {
   UsersRound,
 } from "lucide-react";
 import { toast } from "sonner";
+import { Check } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import {
@@ -24,12 +25,17 @@ import {
 import { getAvatarStyle } from "@/lib/avatars";
 import { AvatarFace } from "@/components/ui/avatar-face";
 import { cn } from "@/lib/utils";
-import type { CompanionGroup, CompanionTripOption } from "@/lib/companions";
+import type {
+  CompanionGroup,
+  CompanionProfile,
+  CompanionTripOption,
+} from "@/lib/companions";
 import { CompanionsEmptyState } from "./empty-state";
 
 export function GroupsTab({
   groups,
   trips,
+  friends,
   creating,
   joining,
   onCreate,
@@ -37,9 +43,14 @@ export function GroupsTab({
 }: {
   groups: CompanionGroup[];
   trips: CompanionTripOption[];
+  friends: CompanionProfile[];
   creating: boolean;
   joining: boolean;
-  onCreate: (name: string, tripId?: string) => Promise<boolean>;
+  onCreate: (
+    name: string,
+    tripId?: string,
+    memberIds?: string[],
+  ) => Promise<boolean>;
   onJoin: (inviteCode: string) => Promise<boolean>;
 }) {
   const router = useRouter();
@@ -48,10 +59,17 @@ export function GroupsTab({
   const [faceOpen, setFaceOpen] = useState(false);
   const [groupName, setGroupName] = useState("");
   const [tripId, setTripId] = useState("");
+  const [selectedFriends, setSelectedFriends] = useState<string[]>([]);
   const [inviteCode, setInviteCode] = useState("");
   const [faceCode, setFaceCode] = useState("");
   const [faceName, setFaceName] = useState("");
   const [faceSubmitting, setFaceSubmitting] = useState(false);
+
+  function toggleFriend(id: string) {
+    setSelectedFriends((prev) =>
+      prev.includes(id) ? prev.filter((item) => item !== id) : [...prev, id],
+    );
+  }
 
   async function handleCreate(event: React.FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -60,11 +78,16 @@ export function GroupsTab({
       toast.info("先给行程群起个名字");
       return;
     }
-    const ok = await onCreate(name, tripId || undefined);
+    const ok = await onCreate(
+      name,
+      tripId || undefined,
+      selectedFriends.length > 0 ? selectedFriends : undefined,
+    );
     if (ok) {
       setCreateOpen(false);
       setGroupName("");
       setTripId("");
+      setSelectedFriends([]);
     }
   }
 
@@ -246,6 +269,7 @@ export function GroupsTab({
           if (!open) {
             setGroupName("");
             setTripId("");
+            setSelectedFriends([]);
           }
         }}
       >
@@ -253,7 +277,7 @@ export function GroupsTab({
           <DialogHeader>
             <DialogTitle>新建行程群</DialogTitle>
             <DialogDescription>
-              创建后把邀请码发给同行伙伴，大家就能一起进群。
+              勾选好友直接拉进群，没勾的人也能用邀请码自己加入。
             </DialogDescription>
           </DialogHeader>
           <form onSubmit={handleCreate} className="space-y-3">
@@ -278,6 +302,70 @@ export function GroupsTab({
                 </option>
               ))}
             </select>
+
+            {/* 拉好友进群 */}
+            <div>
+              <div className="flex items-center justify-between px-0.5">
+                <p className="text-xs text-muted-foreground">拉好友进群</p>
+                <span className="text-[11px] text-muted-foreground/80">
+                  {selectedFriends.length > 0
+                    ? `已选 ${selectedFriends.length} 人`
+                    : "可选"}
+                </span>
+              </div>
+              {friends.length === 0 ? (
+                <p className="mt-1.5 rounded-xl border border-dashed border-border/70 bg-muted/30 px-3 py-3 text-center text-[11px] leading-relaxed text-muted-foreground">
+                  还没有旅伴，先去「旅伴」加好友，之后建群就能直接拉了
+                </p>
+              ) : (
+                <div className="mt-1.5 max-h-44 space-y-1 overflow-y-auto rounded-xl border border-border/70 bg-muted/20 p-1.5">
+                  {friends.map((friend) => {
+                    const avatar = getAvatarStyle(friend.avatarStyle);
+                    const checked = selectedFriends.includes(friend.id);
+                    return (
+                      <button
+                        key={friend.id}
+                        type="button"
+                        onClick={() => toggleFriend(friend.id)}
+                        aria-pressed={checked}
+                        className={cn(
+                          "flex w-full items-center gap-2.5 rounded-lg px-2 py-1.5 text-left transition-colors",
+                          checked ? "bg-primary/10" : "hover:bg-accent/50",
+                        )}
+                      >
+                        <span
+                          className={cn(
+                            "flex h-8 w-8 shrink-0 items-center justify-center rounded-xl text-sm",
+                            avatar.gradient,
+                          )}
+                        >
+                          <AvatarFace avatar={avatar} />
+                        </span>
+                        <span className="min-w-0 flex-1">
+                          <span className="block truncate text-[13px] font-medium text-foreground">
+                            {friend.name}
+                          </span>
+                          <span className="block truncate font-mono text-[10px] text-muted-foreground">
+                            {friend.friendCode}
+                          </span>
+                        </span>
+                        <span
+                          className={cn(
+                            "flex h-5 w-5 shrink-0 items-center justify-center rounded-full border",
+                            checked
+                              ? "border-primary bg-primary text-primary-foreground"
+                              : "border-border/80",
+                          )}
+                        >
+                          {checked ? <Check className="h-3 w-3" /> : null}
+                        </span>
+                      </button>
+                    );
+                  })}
+                </div>
+              )}
+            </div>
+
             <DialogFooter className="gap-2 pt-1">
               <Button
                 type="button"
@@ -287,7 +375,11 @@ export function GroupsTab({
                 取消
               </Button>
               <Button type="submit" disabled={creating}>
-                {creating ? "创建中" : "创建"}
+                {creating
+                  ? "创建中"
+                  : selectedFriends.length > 0
+                    ? `创建并拉入 ${selectedFriends.length} 人`
+                    : "创建"}
               </Button>
             </DialogFooter>
           </form>

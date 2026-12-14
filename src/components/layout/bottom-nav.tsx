@@ -4,6 +4,7 @@ import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { CircleUser, Compass, LayoutGrid, Route, Users } from "lucide-react";
 import { cn } from "@/lib/utils";
+import { useUnreadCount } from "@/components/layout/use-unread-count";
 
 const ITEMS = [
   {
@@ -45,6 +46,7 @@ const ITEMS = [
 
 export function BottomNav() {
   const pathname = usePathname();
+  const unreadCount = useUnreadCount();
 
   return (
     <nav className="fixed inset-x-4 bottom-[calc(0.75rem+env(safe-area-inset-bottom))] z-40 md:hidden">
@@ -63,11 +65,19 @@ export function BottomNav() {
             >
               <span
                 className={cn(
-                  "flex h-8 w-full max-w-[3.5rem] items-center justify-center rounded-full transition-all duration-250",
+                  "relative flex h-8 w-full max-w-[3.5rem] items-center justify-center rounded-full transition-all duration-250",
                   active ? "bg-primary/10" : "bg-transparent",
                 )}
               >
                 <Icon className="h-[19px] w-[19px]" />
+                {item.href === "/companions" && unreadCount > 0 ? (
+                  <span
+                    className="absolute right-2 top-0 flex h-4 min-w-4 items-center justify-center rounded-full bg-[hsl(var(--coral))] px-1 text-[9px] font-semibold leading-none text-white ring-2 ring-card"
+                    aria-label={`${unreadCount} 条未读消息`}
+                  >
+                    {unreadCount > 99 ? "99+" : unreadCount}
+                  </span>
+                ) : null}
               </span>
               {item.label}
             </Link>

@@ -13,6 +13,7 @@ import {
   type CompanionMessage,
   type CompanionProfile,
   type CompanionTripOption,
+  type ConversationItem,
   type IncomingRequest,
 } from "@/lib/companions";
 
@@ -60,6 +61,8 @@ export default async function CompanionsPage() {
     membershipRecords,
     guideRecords,
     tripRecords,
+    directRecords,
+    groupMessageRecords,
   ] = await Promise.all([
     prisma.user.findUnique({
       where: { id: userId },
@@ -116,6 +119,26 @@ export default async function CompanionsPage() {
       take: 12,
       select: { id: true, title: true },
     }),
+    // 会话列表用：最近 300 条私聊（两个方向），按时间倒序，前端按好友归并
+    prisma.directMessage.findMany({
+      where: { OR: [{ senderId: userId }, { receiverId: userId }] },
+      orderBy: { createdAt: "desc" },
+      take: 300,
+      select: {
+        senderId: true,
+        receiverId: true,
+        content: true,
+        isRead: true,
+        createdAt: true,
+      },
+    }),
+    // 群会话的最后一条消息，取最近 200 条覆盖我所在的全部群
+    prisma.groupMessage.findMany({
+      where: { group: { members: { some: { userId } } } },
+      orderBy: { createdAt: "desc" },
+      take: 200,
+      include: { sender: { select: PROFILE_SELECT } },
+    }),
   ]);
   if (!user) redirect("/login");
 
@@ -169,6 +192,85 @@ export default async function CompanionsPage() {
 
   const trips: CompanionTripOption[] = tripRecords;
 
+  // ── 会话列表：好友私聊 + 我加入的行程群，按最后活跃时间倒序 ──
+  // directRecords 已按 createdAt desc 取回，所以每个好友第一次出现的记录就是最新一条
+  const directByFriend = new Map<
+    string,
+    { preview: string; createdAt: Date; unread: number }
+  >();
+  for (const row of directRecords) {
+    const friendId = row.senderId === userId ? row.receiverId : row.senderId;
+    const unread = row.senderId !== userId && !row.isRead ? 1 : 0;
+    const bucket = directByFriend.get(friendId);
+    if (!bucket) {
+      directByFriend.set(friendId, {
+        preview: row.senderId === userId ? `我：${row.content}` : row.content,
+        createdAt: row.createdAt,
+        unread,
+      });
+      continue;
+    }
+    bucket.unread += unread;
+  }
+
+  const lastGroupMessage = new Map<
+    string,
+    (typeof groupMessageRecords)[number]
+  >();
+  for (const row of groupMessageRecords) {
+    if (!lastGroupMessage.has(row.groupId)) {
+      lastGroupMessage.set(row.groupId, row);
+    }
+  }
+
+  const friendConversations: ConversationItem[] = friends.map((friend) => {
+    const last = directByFriend.get(friend.id);
+    return {
+      key: `friend:${friend.id}`,
+      kind: "friend",
+      id: friend.id,
+      name: friend.name,
+      avatarStyle: friend.avatarStyle,
+      memberCount: 2,
+      preview: last?.preview ?? null,
+      previewFrom: null,
+      createdAt: last?.createdAt.toISOString() ?? null,
+      unread: last?.unread ?? 0,
+    };
+  });
+
+  const groupConversations: ConversationItem[] = groups.map((group) => {
+    const last = lastGroupMessage.get(group.id);
+    const senderName = last?.sender ? displayNameOf(last.sender) : null;
+    const preview = last
+      ? last.type === "system"
+        ? last.content
+        : `${last.senderId === userId ? "我" : (senderName ?? "成员")}：${last.content}`
+      : null;
+    return {
+      key: `group:${group.id}`,
+      kind: "group",
+      id: group.id,
+      name: group.name,
+      avatarStyle: group.members[0] ?? "sunset",
+      memberCount: group.memberCount,
+      preview,
+      previewFrom: senderName,
+      createdAt: last?.createdAt.toISOString() ?? group.createdAt,
+      unread: 0,
+    };
+  });
+
+  const conversations: ConversationItem[] = [
+    ...friendConversations,
+    ...groupConversations,
+  ].sort((a, b) => {
+    if (!a.createdAt && !b.createdAt) return a.name.localeCompare(b.name, "zh");
+    if (!a.createdAt) return 1;
+    if (!b.createdAt) return -1;
+    return b.createdAt.localeCompare(a.createdAt);
+  });
+
   return (
     <CompanionsView
       friendCode={user.friendCode}
@@ -178,6 +280,7 @@ export default async function CompanionsPage() {
       groups={groups}
       guides={guides}
       trips={trips}
+      conversations={conversations}
     />
   );
 }

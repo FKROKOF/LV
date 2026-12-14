@@ -48,6 +48,8 @@ model User {
   receivedFriendships Friendship[]  @relation("FriendshipReceiver")
   sentMessages        Message[]     @relation("MessageSender")
   receivedMessages    Message[]     @relation("MessageReceiver")
+  sentDirectMessages     DirectMessage[] @relation("DirectMessageSender")
+  receivedDirectMessages DirectMessage[] @relation("DirectMessageReceiver")
   sentGroupMessages   GroupMessage[]
   paidGroupExpenses   GroupExpense[]
 }
@@ -59,6 +61,7 @@ model Trip {
   origin              String?
   destination         String
   destinations        String? // JSON 数组字符串，多目的地场景
+  destRegions         String? // JSON 数组字符串：[{name,province,city}]，与 destinations 对齐；记录目的地所属省市，供足迹地图点亮用
   days                Int
   budget              String // economy | comfort | luxury
   budgetAmount        Int? // 预算金额（元）
@@ -353,4 +356,24 @@ model Message {
   receiver User @relation("MessageReceiver", fields: [receiverId], references: [id], onDelete: Cascade)
 
   @@index([receiverId, isRead, createdAt])
+}
+
+// 好友私聊消息（一对一会话）
+// 与 Message 分开存的原因：Message 是「好友申请/群邀请/攻略分享」这类站内通知，
+// 混在一起会让通知列表被聊天记录淹没，未读数也没法分开算。
+model DirectMessage {
+  id         String   @id @default(cuid())
+  senderId   String
+  receiverId String
+  content    String   @default("")
+  isRead     Boolean  @default(false)
+  createdAt  DateTime @default(now())
+
+  sender   User @relation("DirectMessageSender", fields: [senderId], references: [id], onDelete: Cascade)
+  receiver User @relation("DirectMessageReceiver", fields: [receiverId], references: [id], onDelete: Cascade)
+
+  // 拉两人之间的时间线：任一方向都要走索引，所以拆两条
+  @@index([senderId, receiverId, createdAt])
+  @@index([receiverId, senderId, createdAt])
+  @@index([receiverId, isRead])
 }

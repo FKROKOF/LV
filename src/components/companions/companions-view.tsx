@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 import {
   Copy,
@@ -20,12 +20,14 @@ import {
 import { getAvatarStyle } from "@/lib/avatars";
 import { AvatarFace } from "@/components/ui/avatar-face";
 import { cn } from "@/lib/utils";
+import { notifyUnreadChanged } from "@/components/layout/use-unread-count";
 import type {
   CompanionGroup,
   CompanionGuide,
   CompanionMessage,
   CompanionProfile,
   CompanionTripOption,
+  ConversationItem,
   IncomingRequest,
   SearchResult,
 } from "@/lib/companions";
@@ -45,6 +47,7 @@ export function CompanionsView({
   groups,
   guides,
   trips,
+  conversations,
 }: {
   friendCode: string;
   friends: CompanionProfile[];
@@ -53,6 +56,7 @@ export function CompanionsView({
   groups: CompanionGroup[];
   guides: CompanionGuide[];
   trips: CompanionTripOption[];
+  conversations: ConversationItem[];
 }) {
   const router = useRouter();
   const [keyword, setKeyword] = useState("");
@@ -62,7 +66,34 @@ export function CompanionsView({
   const [processingId, setProcessingId] = useState<string | null>(null);
   const [creatingGroup, setCreatingGroup] = useState(false);
   const [joiningGroup, setJoiningGroup] = useState(false);
-  const unreadCount = messages.filter((message) => !message.isRead).length;
+  // 会话未读在本地维护一份：点进会话就立刻清零，不用等服务端重新渲染
+  const [conversationList, setConversationList] = useState(conversations);
+  useEffect(() => {
+    setConversationList(conversations);
+  }, [conversations]);
+  // 通知在子组件里点开就置已读，这里记一下，免得顶部「消息」tab 还按旧 props 算
+  const [readNoticeIds, setReadNoticeIds] = useState<string[]>([]);
+  const unreadCount =
+    messages.filter(
+      (message) => !message.isRead && !readNoticeIds.includes(message.id),
+    ).length +
+    conversationList.reduce((sum, item) => sum + item.unread, 0);
+
+  function markConversationRead(key: string) {
+    setConversationList((prev) =>
+      prev.some((item) => item.key === key && item.unread > 0)
+        ? prev.map((item) =>
+            item.key === key ? { ...item, unread: 0 } : item,
+          )
+        : prev,
+    );
+    notifyUnreadChanged();
+  }
+
+  function markNoticeRead(id: string) {
+    setReadNoticeIds((prev) => (prev.includes(id) ? prev : [...prev, id]));
+    notifyUnreadChanged();
+  }
 
   async function copyFriendCode() {
     try {
@@ -147,6 +178,7 @@ export function CompanionsView({
         throw new Error(data?.error ?? "操作失败");
       }
       toast.success(action === "accept" ? "已添加为旅伴" : "已忽略该申请");
+      notifyUnreadChanged();
       router.refresh();
     } catch (error) {
       toast.error(error instanceof Error ? error.message : "操作失败");
@@ -155,20 +187,28 @@ export function CompanionsView({
     }
   }
 
-  async function createGroup(name: string, tripId?: string) {
+  async function createGroup(
+    name: string,
+    tripId?: string,
+    memberIds?: string[],
+  ) {
     setCreatingGroup(true);
     try {
       const response = await fetch("/api/companions/groups", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ name, tripId }),
+        body: JSON.stringify({ name, tripId, memberIds }),
       });
       const data = await response.json().catch(() => null);
       if (!response.ok) {
         throw new Error(data?.error ?? "创建行程群失败");
       }
+      const invited =
+        typeof data?.invited === "number" ? (data.invited as number) : 0;
       toast.success(
-        `行程群已创建，邀请码 ${data?.group?.inviteCode ?? ""}`.trim(),
+        invited > 0
+          ? `行程群已创建，拉了 ${invited} 位旅伴进群`
+          : `行程群已创建，邀请码 ${data?.group?.inviteCode ?? ""}`.trim(),
       );
       router.refresh();
       return true;
@@ -426,6 +466,7 @@ export function CompanionsView({
           <GroupsTab
             groups={groups}
             trips={trips}
+            friends={friends}
             creating={creatingGroup}
             joining={joiningGroup}
             onCreate={createGroup}
@@ -438,9 +479,12 @@ export function CompanionsView({
         <TabsContent value="messages" className="mt-4">
           <MessagesTab
             messages={messages}
+            conversations={conversationList}
             processingId={processingId}
             onAccept={(id) => handleRequest(id, "accept")}
             onDecline={(id) => handleRequest(id, "decline")}
+            onConversationRead={markConversationRead}
+            onNoticeRead={markNoticeRead}
           />
         </TabsContent>
       </Tabs>

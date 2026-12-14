@@ -4,7 +4,7 @@ import { authOptions } from "@/lib/auth";
 import { prisma } from "@/lib/prisma";
 import { maskAccount } from "@/lib/format";
 import { isTripFinished } from "@/lib/constants";
-import { resolveDestinationRegion } from "@/lib/region";
+import { resolveTripDestinations } from "@/lib/region";
 import { PageBackdrop } from "@/components/layout/page-backdrop";
 import { ProfileView } from "@/components/profile/profile-view";
 import pkg from "../../../../package.json";
@@ -34,7 +34,14 @@ export default async function ProfilePage() {
     }),
     prisma.trip.findMany({
       where: { userId: session.user.id },
-      select: { id: true, destination: true, status: true, endDate: true },
+      select: {
+        id: true,
+        destination: true,
+        destinations: true,
+        destRegions: true,
+        status: true,
+        endDate: true,
+      },
     }),
     prisma.photoMeta.count({ where: { trip: { userId: session.user.id } } }),
   ]);
@@ -54,8 +61,10 @@ export default async function ProfilePage() {
       if (city) cities.add(city);
     });
   finishedTrips.forEach((trip) => {
-    const region = resolveDestinationRegion(trip.destination ?? "");
-    if (region?.city) cities.add(region.city);
+    // 门店 / 景区这类目的地名字推不出城市，走 destRegions 里存好的省市
+    resolveTripDestinations(trip).forEach((region) => {
+      if (region.city) cities.add(region.city);
+    });
   });
 
   // 照片 = 相册导入（PhotoMeta）+ 打卡随手上传（CheckIn.photos JSON）

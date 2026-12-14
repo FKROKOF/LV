@@ -242,3 +242,92 @@ export function resolveDestinationRegion(
 
   return null;
 }
+
+/** 目的地 + 解析出的省市；name 保留用户原写法（可能是门店名） */
+export type TripDestinationRegion = DestinationRegion & { name: string };
+
+/** 行程存的是 JSON 数组字符串，解析失败一律当空 */
+export function parseDestinationNames(raw: string | null | undefined): string[] {
+  if (!raw) return [];
+  try {
+    const parsed = JSON.parse(raw);
+    return Array.isArray(parsed)
+      ? parsed.filter((item): item is string => typeof item === "string")
+      : [];
+  } catch {
+    return [];
+  }
+}
+
+/**
+ * 解析数据库里存的 destRegions。
+ *
+ * 这个字段是创建行程时按下拉联想结果写进去的，属于客户端输入，
+ * 读出来必须逐项校验形状，缺省或脏数据都跳过，不能让整条行程解析失败。
+ */
+export function parseDestinationRegions(
+  raw: string | null | undefined,
+): TripDestinationRegion[] {
+  if (!raw) return [];
+  try {
+    const parsed = JSON.parse(raw);
+    if (!Array.isArray(parsed)) return [];
+    return parsed.flatMap((item): TripDestinationRegion[] => {
+      if (!item || typeof item !== "object") return [];
+      const record = item as Record<string, unknown>;
+      const name = typeof record.name === "string" ? record.name.trim() : "";
+      const province =
+        typeof record.province === "string" ? record.province.trim() : "";
+      const city = typeof record.city === "string" ? record.city.trim() : "";
+      if (!province) return [];
+      return [{ name, province, city }];
+    });
+  } catch {
+    return [];
+  }
+}
+
+/**
+ * 一条行程最终要在地图上点亮的省市。
+ *
+ * 优先用创建时存下的 destRegions；老数据没有这个字段，退回按目的地名字猜。
+ * 名字本身能解析（「杭州」「西藏自治区」）就走原有的猜法，只有门店 / 景区
+ * 这类 POI 名字才真的需要 destRegions——「LO新世界百货店(东马路店)」
+ * 这种字符串无论怎么猜都猜不出天津。
+ *
+ * 同名目的地的省市去重，避免一条行程点亮同一个省两次。
+ */
+export function resolveTripDestinations(trip: {
+  destination: string;
+  destinations?: string | null;
+  destRegions?: string | null;
+}): TripDestinationRegion[] {
+  const names = Array.from(
+    new Set(
+      [trip.destination?.trim() ?? "", ...parseDestinationNames(trip.destinations)]
+        .map((name) => name.trim())
+        .filter(Boolean),
+    ),
+  );
+
+  const storedByName = new Map(
+    parseDestinationRegions(trip.destRegions).map((item) => [item.name, item]),
+  );
+
+  const result: TripDestinationRegion[] = [];
+  const seen = new Set<string>();
+
+  for (const name of names) {
+    const stored = storedByName.get(name);
+    const resolved = stored ?? resolveDestinationRegion(name);
+    if (!resolved) continue;
+
+    const key = `${resolved.province}|${resolved.city}`;
+    if (seen.has(key)) continue;
+    seen.add(key);
+    result.push({ name, province: resolved.province, city: resolved.city });
+  }
+
+  return result;
+}
+

@@ -19,6 +19,7 @@ export function PlaceAutocomplete({
   placeholder,
   max = 5,
   disabled,
+  onPick,
 }: {
   id?: string;
   value: string[];
@@ -26,6 +27,13 @@ export function PlaceAutocomplete({
   placeholder?: string;
   max?: number;
   disabled?: boolean;
+  /**
+   * 从联想列表里选中某一项时回调，带上高德返回的城市。
+   *
+   * 选中「LO新世界百货店(东马路店)」这类门店名时，光是这个名字推不出省份，
+   * 足迹地图的「出发中」就点亮不出来；城市只有联想结果里有，必须在这里带走。
+   */
+  onPick?: (pick: Suggestion) => void;
 }) {
   const [text, setText] = useState("");
   const [items, setItems] = useState<Suggestion[]>([]);
@@ -72,16 +80,17 @@ export function PlaceAutocomplete({
 
   function add(raw: string) {
     const name = raw.trim();
-    if (!name) return;
+    if (!name) return false;
     if (value.length >= max || value.includes(name)) {
       setText("");
       setOpen(false);
-      return;
+      return false;
     }
     onChange([...value, name]);
     setText("");
     setItems([]);
     setOpen(false);
+    return true;
   }
 
   function remove(name: string) {
@@ -159,7 +168,9 @@ export function PlaceAutocomplete({
                   <button
                     type="button"
                     onMouseDown={(event) => event.preventDefault()}
-                    onClick={() => add(item.name)}
+                    onClick={() => {
+                      if (add(item.name)) onPick?.(item);
+                    }}
                     className="flex w-full items-start gap-2 px-3 py-2.5 text-left transition-colors hover:bg-secondary"
                   >
                     <MapPin className="mt-0.5 h-3.5 w-3.5 shrink-0 text-muted-foreground" />

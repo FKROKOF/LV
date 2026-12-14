@@ -165,6 +165,11 @@ export function CreateTripForm() {
   const router = useRouter();
   const [origin, setOrigin] = useState<string[]>([]);
   const [destinations, setDestinations] = useState<string[]>([]);
+  // 联想框里选中门店 / 景区时记下它属于哪个城市，提交时一起存进行程，
+  // 否则足迹地图只能靠名字猜省份，门店名一个都猜不出来。
+  const [destinationCities, setDestinationCities] = useState<
+    Record<string, string>
+  >({});
   const [range, setRange] = useState<DateRange | undefined>();
   const [days, setDays] = useState(3);
   const [budgetAmount, setBudgetAmount] = useState(5000);
@@ -311,6 +316,12 @@ export function CreateTripForm() {
       origin: origin[0] ?? "",
       destination: destinations[0],
       destinations,
+      // 只带当前还在列表里的目的地，删掉的 chip 不要留着城市
+      destinationCities: Object.fromEntries(
+        destinations
+          .filter((name) => destinationCities[name])
+          .map((name) => [name, destinationCities[name]]),
+      ),
       days,
       budget: tier,
       budgetAmount,
@@ -405,6 +416,13 @@ export function CreateTripForm() {
                 id="destination"
                 value={destinations}
                 onChange={setDestinations}
+                onPick={(pick) => {
+                  if (!pick.city) return;
+                  setDestinationCities((prev) => ({
+                    ...prev,
+                    [pick.name]: pick.city as string,
+                  }));
+                }}
                 placeholder="例如：杭州"
                 max={5}
                 disabled={loading}

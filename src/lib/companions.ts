@@ -30,6 +30,30 @@ export type CompanionMessage = {
   content: Record<string, unknown>;
 };
 
+/** 一对一会话里的一条私聊消息。 */
+export type DirectChatMessage = {
+  id: string;
+  content: string;
+  createdAt: string;
+  senderId: string;
+  sender: { id: string; name: string; avatarStyle: string } | null;
+  mine: boolean;
+};
+
+/** 消息 tab 的会话条目：好友私聊或我加入的行程群。 */
+export type ConversationItem = {
+  key: string;
+  kind: "friend" | "group";
+  id: string;
+  name: string;
+  avatarStyle: string;
+  memberCount: number;
+  preview: string | null;
+  previewFrom: string | null;
+  createdAt: string | null;
+  unread: number;
+};
+
 /** 我加入的行程群。 */
 export type CompanionGroup = {
   id: string;
