@@ -4,19 +4,15 @@ import { useState } from "react";
 import { signIn } from "next-auth/react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import Image from "next/image";
-import { Loader2, ShieldQuestion } from "lucide-react";
+import { Eye, EyeOff, Loader2, ShieldQuestion } from "lucide-react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
-import {
-  Card,
-  CardContent,
-  CardDescription,
-  CardHeader,
-  CardTitle,
-} from "@/components/ui/card";
+import { Card } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
+
+const fieldClass =
+  "h-auto rounded-xl border-gray-200 bg-white px-3 py-2.5 text-sm text-gray-900 placeholder:text-gray-400 transition-all focus:border-transparent focus:outline-none focus:ring-2 focus:ring-gray-900 focus-visible:border-transparent focus-visible:ring-2 focus-visible:ring-gray-900";
 
 export function RegisterForm() {
   const router = useRouter();
@@ -24,6 +20,8 @@ export function RegisterForm() {
   const [account, setAccount] = useState("");
   const [password, setPassword] = useState("");
   const [confirm, setConfirm] = useState("");
+  const [showPassword, setShowPassword] = useState(false);
+  const [showConfirm, setShowConfirm] = useState(false);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
@@ -118,28 +116,20 @@ export function RegisterForm() {
   }
 
   return (
-    <Card className="w-full max-w-sm border-none shadow-none sm:border sm:shadow-sm">
-      <CardHeader className="space-y-1 px-0 sm:px-6">
-        <div className="mb-4 flex items-center gap-2 lg:hidden">
-          <span className="flex h-9 w-9 items-center justify-center overflow-hidden rounded-xl bg-white ring-1 ring-border">
-            <Image
-              src="/brand/bovue-mark.png"
-              alt="Bovue"
-              width={36}
-              height={36}
-              priority
-              className="h-full w-full object-contain"
-            />
-          </span>
-          <span className="font-semibold">Bovue</span>
+    <Card className="w-full rounded-2xl border-0 bg-white p-4 shadow-2xl sm:rounded-3xl sm:p-6">
+      <div className="flex flex-col gap-4">
+        <div className="space-y-1">
+          <h2 className="text-xl font-semibold tracking-tight text-black sm:text-2xl">
+            创建账号 🧳
+          </h2>
+          <p className="text-sm text-gray-500">用手机号或邮箱注册，开始规划你的旅程</p>
         </div>
-        <CardTitle className="text-2xl">创建账号</CardTitle>
-        <CardDescription>用手机号或邮箱注册，开始规划你的旅程</CardDescription>
-      </CardHeader>
-      <CardContent className="px-0 sm:px-6">
-        <form className="space-y-4" onSubmit={handleSubmit}>
+
+        <form className="flex flex-col gap-4" onSubmit={handleSubmit}>
           <div className="space-y-2">
-            <Label htmlFor="nickname">昵称（选填）</Label>
+            <Label htmlFor="nickname" className="text-sm font-medium text-black">
+              昵称（选填）
+            </Label>
             <Input
               id="nickname"
               name="nickname"
@@ -149,11 +139,14 @@ export function RegisterForm() {
               value={nickname}
               onChange={(event) => setNickname(event.target.value)}
               disabled={loading}
+              className={fieldClass}
             />
           </div>
 
           <div className="space-y-2">
-            <Label htmlFor="account">手机号 / 邮箱</Label>
+            <Label htmlFor="account" className="text-sm font-medium text-black">
+              手机号 / 邮箱
+            </Label>
             <Input
               id="account"
               name="account"
@@ -162,56 +155,81 @@ export function RegisterForm() {
               value={account}
               onChange={(event) => setAccount(event.target.value)}
               disabled={loading}
+              className={fieldClass}
             />
           </div>
 
           <div className="space-y-2">
-            <Label htmlFor="password">密码</Label>
-            <Input
-              id="password"
-              name="password"
-              type="password"
-              autoComplete="new-password"
-              placeholder="至少 6 位"
-              value={password}
-              onChange={(event) => setPassword(event.target.value)}
-              disabled={loading}
-            />
+            <Label htmlFor="password" className="text-sm font-medium text-black">
+              密码
+            </Label>
+            <div className="relative">
+              <Input
+                id="password"
+                name="password"
+                type={showPassword ? "text" : "password"}
+                autoComplete="new-password"
+                placeholder="至少 6 位"
+                value={password}
+                onChange={(event) => setPassword(event.target.value)}
+                disabled={loading}
+                className={`${fieldClass} pr-10`}
+              />
+              <button
+                type="button"
+                onClick={() => setShowPassword((v) => !v)}
+                disabled={loading}
+                aria-label={showPassword ? "隐藏密码" : "显示密码"}
+                className="absolute right-3 top-1/2 -translate-y-1/2 text-gray-400 transition-colors hover:text-gray-900 disabled:opacity-50"
+              >
+                {showPassword ? <Eye className="h-4 w-4" /> : <EyeOff className="h-4 w-4" />}
+              </button>
+            </div>
           </div>
 
           <div className="space-y-2">
-            <Label htmlFor="confirm">确认密码</Label>
-            <Input
-              id="confirm"
-              name="confirm"
-              type="password"
-              autoComplete="new-password"
-              placeholder="再次输入密码"
-              value={confirm}
-              onChange={(event) => setConfirm(event.target.value)}
-              disabled={loading}
-            />
+            <Label htmlFor="confirm" className="text-sm font-medium text-black">
+              确认密码
+            </Label>
+            <div className="relative">
+              <Input
+                id="confirm"
+                name="confirm"
+                type={showConfirm ? "text" : "password"}
+                autoComplete="new-password"
+                placeholder="再次输入密码"
+                value={confirm}
+                onChange={(event) => setConfirm(event.target.value)}
+                disabled={loading}
+                className={`${fieldClass} pr-10`}
+              />
+              <button
+                type="button"
+                onClick={() => setShowConfirm((v) => !v)}
+                disabled={loading}
+                aria-label={showConfirm ? "隐藏密码" : "显示密码"}
+                className="absolute right-3 top-1/2 -translate-y-1/2 text-gray-400 transition-colors hover:text-gray-900 disabled:opacity-50"
+              >
+                {showConfirm ? <Eye className="h-4 w-4" /> : <EyeOff className="h-4 w-4" />}
+              </button>
+            </div>
           </div>
 
           {/* 可选：密码找回问题 */}
-          <div className="rounded-xl border border-dashed bg-muted/30 px-3 py-3">
+          <div className="rounded-2xl border border-dashed border-gray-200 bg-gray-50 px-3 py-3">
             <button
               type="button"
               onClick={() => setShowSecurity((v) => !v)}
-              className="flex w-full items-center gap-2 text-sm text-muted-foreground hover:text-foreground"
+              className="flex w-full items-center gap-2 text-sm text-gray-600 transition-colors hover:text-gray-900"
             >
               <ShieldQuestion className="h-4 w-4" />
-              <span className="flex-1 text-left">
-                可选 · 设置密码找回问题
-              </span>
-              <span className="text-xs text-muted-foreground">
-                {showSecurity ? "收起" : "展开"}
-              </span>
+              <span className="flex-1 text-left">可选 · 设置密码找回问题</span>
+              <span className="text-xs text-gray-400">{showSecurity ? "收起" : "展开"}</span>
             </button>
 
             {showSecurity && (
               <div className="mt-3 space-y-3">
-                <p className="text-xs leading-relaxed text-muted-foreground">
+                <p className="text-xs leading-relaxed text-gray-500">
                   忘记密码时可通过回答此问题来重置。问题和答案区分大小写以外的格式差异，建议填写便于记忆的内容。
                 </p>
                 <div className="space-y-1.5">
@@ -221,7 +239,7 @@ export function RegisterForm() {
                     value={questionPreset}
                     onChange={(event) => setQuestionPreset(event.target.value)}
                     disabled={loading}
-                    className="flex h-10 w-full items-center justify-between rounded-xl border border-input bg-background px-3 py-2 text-sm ring-offset-background focus:outline-none focus:ring-2 focus:ring-ring focus:ring-offset-2 disabled:cursor-not-allowed disabled:opacity-50"
+                    className="flex h-10 w-full items-center justify-between rounded-xl border border-gray-200 bg-white px-3 py-2 text-sm text-gray-900 transition focus:border-transparent focus:outline-none focus:ring-2 focus:ring-gray-900 disabled:cursor-not-allowed disabled:opacity-50"
                   >
                     <option value="">选择一个预设问题</option>
                     {SECURITY_QUESTIONS.map((q) => (
@@ -237,7 +255,7 @@ export function RegisterForm() {
                       value={questionCustom}
                       onChange={(event) => setQuestionCustom(event.target.value)}
                       disabled={loading}
-                      className="h-10 rounded-xl"
+                      className={fieldClass}
                       maxLength={60}
                     />
                   )}
@@ -250,7 +268,7 @@ export function RegisterForm() {
                     value={securityAnswer}
                     onChange={(event) => setSecurityAnswer(event.target.value)}
                     disabled={loading}
-                    className="h-10 rounded-xl"
+                    className={fieldClass}
                     maxLength={40}
                   />
                 </div>
@@ -259,12 +277,16 @@ export function RegisterForm() {
           </div>
 
           {error ? (
-            <p className="rounded-lg bg-destructive/10 px-3 py-2 text-sm text-destructive">
+            <p className="rounded-xl bg-red-50 px-3 py-2 text-sm text-red-600">
               {error}
             </p>
           ) : null}
 
-          <Button type="submit" className="w-full" size="lg" disabled={loading}>
+          <Button
+            type="submit"
+            className="h-auto w-full rounded-2xl bg-black px-4 py-3 text-sm font-semibold text-white shadow-none transition-colors hover:bg-gray-800 focus-visible:ring-gray-900/30 disabled:opacity-60"
+            disabled={loading}
+          >
             {loading ? (
               <>
                 <Loader2 className="h-4 w-4 animate-spin" />
@@ -276,16 +298,16 @@ export function RegisterForm() {
           </Button>
         </form>
 
-        <p className="mt-4 text-center text-sm text-muted-foreground">
+        <p className="text-center text-sm text-gray-500">
           已有账号？
           <Link
             href="/login"
-            className="ml-1 font-medium text-primary hover:underline"
+            className="ml-1 font-medium text-gray-900 transition-opacity hover:underline hover:opacity-70"
           >
             返回登录
           </Link>
         </p>
-      </CardContent>
+      </div>
     </Card>
   );
 }
