@@ -4,11 +4,10 @@ import { useState } from "react";
 import { signIn } from "next-auth/react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import Image from "next/image";
 import { Eye, EyeOff, Loader2 } from "lucide-react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
+import { Card } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import {
@@ -20,9 +19,8 @@ import {
   DialogTitle,
 } from "@/components/ui/dialog";
 
-const DEMO_ACCOUNT = "13800138000";
-const DEMO_PASSWORD = "123456";
-const SHOW_DEMO_ACCOUNT = process.env.NODE_ENV === "development";
+const fieldClass =
+  "h-auto rounded-xl border-gray-200 bg-white px-3 py-2.5 text-sm text-gray-900 placeholder:text-gray-400 transition-all focus:border-transparent focus:outline-none focus:ring-2 focus:ring-gray-900 focus-visible:border-transparent focus-visible:ring-2 focus-visible:ring-gray-900";
 
 export function LoginForm({ callbackUrl }: { callbackUrl: string }) {
   const router = useRouter();
@@ -73,12 +71,6 @@ export function LoginForm({ callbackUrl }: { callbackUrl: string }) {
     toast.success("登录成功，正在进入工作台…");
     router.replace(callbackUrl || "/dashboard");
     router.refresh();
-  }
-
-  function fillDemoAccount() {
-    setAccount(DEMO_ACCOUNT);
-    setPassword(DEMO_PASSWORD);
-    setError(null);
   }
 
   function openForgot() {
@@ -174,278 +166,259 @@ export function LoginForm({ callbackUrl }: { callbackUrl: string }) {
 
   return (
     <>
-    <Card className="w-full max-w-sm border-none shadow-none sm:border sm:shadow-sm">
-      <CardHeader className="space-y-1 px-0 sm:px-6">
-        <div className="mb-4 flex items-center gap-2 lg:hidden">
-          <span className="flex h-9 w-9 items-center justify-center overflow-hidden rounded-xl bg-white ring-1 ring-border">
-            <Image
-              src="/brand/bovue-mark.png"
-              alt="Bovue"
-              width={36}
-              height={36}
-              priority
-              className="h-full w-full object-contain"
-            />
-          </span>
-          <span className="font-semibold">Bovue</span>
-        </div>
-        <CardTitle className="text-2xl">欢迎回来</CardTitle>
-        <CardDescription>使用手机号或邮箱登录，继续你的旅程规划</CardDescription>
-      </CardHeader>
-      <CardContent className="px-0 sm:px-6">
-        <form className="space-y-4" onSubmit={handleSubmit}>
-          <div className="space-y-2">
-            <Label htmlFor="account">手机号 / 邮箱</Label>
-            <Input
-              id="account"
-              name="account"
-              autoComplete="username"
-              placeholder="手机号或 you@example.com"
-              value={account}
-              onChange={(event) => setAccount(event.target.value)}
-              disabled={loading}
-            />
+      <Card className="w-full rounded-2xl border-0 bg-white p-4 shadow-2xl sm:rounded-3xl sm:p-6">
+        <div className="flex flex-col gap-4">
+          <div className="space-y-1">
+            <h2 className="text-xl font-semibold tracking-tight text-black sm:text-2xl">
+              欢迎回来 👋
+            </h2>
+            <p className="text-sm text-gray-500">
+              使用手机号或邮箱登录，继续你的旅程规划
+            </p>
           </div>
 
-          <div className="space-y-2">
-            <div className="flex items-center justify-between">
-              <Label htmlFor="password">密码</Label>
-              <button
-                type="button"
-                onClick={openForgot}
-                className="text-xs text-muted-foreground hover:text-primary hover:underline"
-              >
-                忘记密码？
-              </button>
-            </div>
-            <div className="relative">
+          <form className="flex flex-col gap-4" onSubmit={handleSubmit}>
+            <div className="space-y-2">
+              <Label htmlFor="account" className="text-sm font-medium text-black">
+                手机号 / 邮箱
+              </Label>
               <Input
-                id="password"
-                name="password"
-                type={showPassword ? "text" : "password"}
-                autoComplete="current-password"
-                placeholder="请输入密码"
-                value={password}
-                onChange={(event) => setPassword(event.target.value)}
+                id="account"
+                name="account"
+                autoComplete="username"
+                placeholder="手机号或 you@example.com"
+                value={account}
+                onChange={(event) => setAccount(event.target.value)}
                 disabled={loading}
-                className="pr-10"
+                className={fieldClass}
               />
-              <button
-                type="button"
-                onClick={() => setShowPassword((v) => !v)}
-                disabled={loading}
-                aria-label={showPassword ? "隐藏密码" : "显示密码"}
-                className="absolute right-3 top-1/2 -translate-y-1/2 text-muted-foreground hover:text-foreground disabled:opacity-50"
-              >
-                {showPassword ? (
-                  <Eye className="h-4 w-4" />
-                ) : (
-                  <EyeOff className="h-4 w-4" />
-                )}
-              </button>
             </div>
-          </div>
 
-          {error ? (
-            <p className="rounded-lg bg-destructive/10 px-3 py-2 text-sm text-destructive">
-              {error}
-            </p>
-          ) : null}
+            <div className="space-y-2">
+              <div className="flex items-center justify-between">
+                <Label htmlFor="password" className="text-sm font-medium text-black">
+                  密码
+                </Label>
+                <button
+                  type="button"
+                  onClick={openForgot}
+                  className="text-xs text-gray-500 transition-colors hover:text-gray-900 hover:underline"
+                >
+                  忘记密码？
+                </button>
+              </div>
+              <div className="relative">
+                <Input
+                  id="password"
+                  name="password"
+                  type={showPassword ? "text" : "password"}
+                  autoComplete="current-password"
+                  placeholder="请输入密码"
+                  value={password}
+                  onChange={(event) => setPassword(event.target.value)}
+                  disabled={loading}
+                  className={`${fieldClass} pr-10`}
+                />
+                <button
+                  type="button"
+                  onClick={() => setShowPassword((v) => !v)}
+                  disabled={loading}
+                  aria-label={showPassword ? "隐藏密码" : "显示密码"}
+                  className="absolute right-3 top-1/2 -translate-y-1/2 text-gray-400 transition-colors hover:text-gray-900 disabled:opacity-50"
+                >
+                  {showPassword ? (
+                    <Eye className="h-4 w-4" />
+                  ) : (
+                    <EyeOff className="h-4 w-4" />
+                  )}
+                </button>
+              </div>
+            </div>
 
-          <Button type="submit" className="w-full" size="lg" disabled={loading}>
-            {loading ? (
-              <>
-                <Loader2 className="h-4 w-4 animate-spin" />
-                正在登录…
-              </>
-            ) : (
-              "登录"
-            )}
-          </Button>
-        </form>
+            {error ? (
+              <p className="rounded-xl bg-red-50 px-3 py-2 text-sm text-red-600">
+                {error}
+              </p>
+            ) : null}
 
-        <p className="mt-4 text-center text-sm text-muted-foreground">
-          还没有账号？
-          <Link
-            href="/register"
-            className="ml-1 font-medium text-primary hover:underline"
-          >
-            创建账号
-          </Link>
-        </p>
+            <Button
+              type="submit"
+              className="h-auto w-full rounded-2xl bg-black px-4 py-3 text-sm font-semibold text-white shadow-none transition-colors hover:bg-gray-800 focus-visible:ring-gray-900/30 disabled:opacity-60"
+              disabled={loading}
+            >
+              {loading ? (
+                <>
+                  <Loader2 className="h-4 w-4 animate-spin" />
+                  正在登录…
+                </>
+              ) : (
+                "登录"
+              )}
+            </Button>
+          </form>
 
-        {SHOW_DEMO_ACCOUNT ? (
-          <div className="mt-6 rounded-lg border border-dashed bg-muted/40 p-3 text-sm">
-            <p className="font-medium">演示账号</p>
-            <p className="mt-1 text-muted-foreground">
-              手机号 {DEMO_ACCOUNT} / 邮箱 demo@trip.com，密码 {DEMO_PASSWORD}
-            </p>
+          <p className="text-center text-sm text-gray-500">
+            还没有账号？
+            <Link
+              href="/register"
+              className="ml-1 font-medium text-gray-900 transition-opacity hover:underline hover:opacity-70"
+            >
+              创建账号
+            </Link>
+          </p>
+        </div>
+      </Card>
+
+      {/* 忘记密码三步找回 */}
+      <Dialog open={forgotOpen} onOpenChange={(open) => !forgotLoading && setForgotOpen(open)}>
+        <DialogContent className="sm:max-w-md sm:rounded-2xl">
+          <DialogHeader>
+            <DialogTitle>找回登录密码</DialogTitle>
+            <DialogDescription>
+              {forgotStep === 1 && "请输入注册时使用的手机号或邮箱"}
+              {forgotStep === 2 && `请回答你的私密问题`}
+              {forgotStep === 3 && "设置你的新密码"}
+            </DialogDescription>
+          </DialogHeader>
+
+          {forgotStep === 1 && (
+            <div className="space-y-4">
+              <div className="space-y-1.5">
+                <Label htmlFor="forgot-account">手机号 / 邮箱</Label>
+                <Input
+                  id="forgot-account"
+                  value={forgotAccount}
+                  onChange={(event) => setForgotAccount(event.target.value)}
+                  placeholder="手机号或 you@example.com"
+                  disabled={forgotLoading}
+                  className={fieldClass}
+                  autoFocus
+                />
+              </div>
+              {forgotError && (
+                <p className="rounded-xl bg-red-50 px-3 py-2 text-sm text-red-600">
+                  {forgotError}
+                </p>
+              )}
+            </div>
+          )}
+
+          {forgotStep === 2 && (
+            <div className="space-y-4">
+              <div className="rounded-xl bg-gray-50 p-4 text-sm">
+                <p className="text-gray-500">你的私密问题</p>
+                <p className="mt-1 font-medium text-gray-900">{forgotQuestion}</p>
+              </div>
+              <div className="space-y-1.5">
+                <Label htmlFor="forgot-answer">私密答案</Label>
+                <Input
+                  id="forgot-answer"
+                  value={forgotAnswer}
+                  onChange={(event) => setForgotAnswer(event.target.value)}
+                  placeholder="请输入答案"
+                  disabled={forgotLoading}
+                  className={fieldClass}
+                  autoFocus
+                />
+              </div>
+              {forgotError && (
+                <p className="rounded-xl bg-red-50 px-3 py-2 text-sm text-red-600">
+                  {forgotError}
+                </p>
+              )}
+            </div>
+          )}
+
+          {forgotStep === 3 && (
+            <div className="space-y-4">
+              <div className="rounded-xl bg-gray-50 p-4 text-sm">
+                <p className="text-gray-500">私密问题</p>
+                <p className="mt-1 font-medium text-gray-900">{forgotQuestion}</p>
+              </div>
+              <div className="space-y-1.5">
+                <Label htmlFor="forgot-new-pwd">新密码</Label>
+                <Input
+                  id="forgot-new-pwd"
+                  type="password"
+                  autoComplete="new-password"
+                  value={forgotNewPwd}
+                  onChange={(event) => setForgotNewPwd(event.target.value)}
+                  placeholder="至少 6 位"
+                  disabled={forgotLoading}
+                  className={fieldClass}
+                  autoFocus
+                />
+              </div>
+              <div className="space-y-1.5">
+                <Label htmlFor="forgot-confirm-pwd">确认新密码</Label>
+                <Input
+                  id="forgot-confirm-pwd"
+                  type="password"
+                  autoComplete="new-password"
+                  value={forgotConfirmPwd}
+                  onChange={(event) => setForgotConfirmPwd(event.target.value)}
+                  placeholder="再次输入新密码"
+                  disabled={forgotLoading}
+                  className={fieldClass}
+                />
+              </div>
+              {forgotError && (
+                <p className="rounded-xl bg-red-50 px-3 py-2 text-sm text-red-600">
+                  {forgotError}
+                </p>
+              )}
+            </div>
+          )}
+
+          <DialogFooter className="gap-2">
             <Button
               type="button"
-              variant="link"
-              className="mt-1 h-auto p-0 text-primary"
-              onClick={fillDemoAccount}
+              variant="ghost"
+              onClick={() => setForgotOpen(false)}
+              disabled={forgotLoading}
             >
-              一键填入
+              取消
             </Button>
-          </div>
-        ) : null}
-      </CardContent>
-    </Card>
-
-    {/* 忘记密码三步找回 */}
-    <Dialog open={forgotOpen} onOpenChange={(open) => !forgotLoading && setForgotOpen(open)}>
-      <DialogContent className="sm:max-w-md">
-        <DialogHeader>
-          <DialogTitle>找回登录密码</DialogTitle>
-          <DialogDescription>
-            {forgotStep === 1 && "请输入注册时使用的手机号或邮箱"}
-            {forgotStep === 2 && `请回答你的私密问题`}
-            {forgotStep === 3 && "设置你的新密码"}
-          </DialogDescription>
-        </DialogHeader>
-
-        {/* Step 1: 输入账号 */}
-        {forgotStep === 1 && (
-          <div className="space-y-4">
-            <div className="space-y-1.5">
-              <Label htmlFor="forgot-account">手机号 / 邮箱</Label>
-              <Input
-                id="forgot-account"
-                value={forgotAccount}
-                onChange={(event) => setForgotAccount(event.target.value)}
-                placeholder="手机号或 you@example.com"
-                disabled={forgotLoading}
-                className="h-11 rounded-xl"
-                autoFocus
-              />
-            </div>
-            {forgotError && (
-              <p className="rounded-lg bg-destructive/10 px-3 py-2 text-sm text-destructive">
-                {forgotError}
-              </p>
-            )}
-          </div>
-        )}
-
-        {/* Step 2: 显示问题 + 输入答案 */}
-        {forgotStep === 2 && (
-          <div className="space-y-4">
-            <div className="rounded-xl bg-muted/50 p-4 text-sm">
-              <p className="text-muted-foreground">你的私密问题</p>
-              <p className="mt-1 font-medium">{forgotQuestion}</p>
-            </div>
-            <div className="space-y-1.5">
-              <Label htmlFor="forgot-answer">私密答案</Label>
-              <Input
-                id="forgot-answer"
-                value={forgotAnswer}
-                onChange={(event) => setForgotAnswer(event.target.value)}
-                placeholder="请输入答案"
-                disabled={forgotLoading}
-                className="h-11 rounded-xl"
-                autoFocus
-              />
-            </div>
-            {forgotError && (
-              <p className="rounded-lg bg-destructive/10 px-3 py-2 text-sm text-destructive">
-                {forgotError}
-              </p>
-            )}
-          </div>
-        )}
-
-        {/* Step 3: 输入新密码 */}
-        {forgotStep === 3 && (
-          <div className="space-y-4">
-            <div className="rounded-xl bg-muted/50 p-4 text-sm">
-              <p className="text-muted-foreground">私密问题</p>
-              <p className="mt-1 font-medium">{forgotQuestion}</p>
-            </div>
-            <div className="space-y-1.5">
-              <Label htmlFor="forgot-new-pwd">新密码</Label>
-              <Input
-                id="forgot-new-pwd"
-                type="password"
-                autoComplete="new-password"
-                value={forgotNewPwd}
-                onChange={(event) => setForgotNewPwd(event.target.value)}
-                placeholder="至少 6 位"
-                disabled={forgotLoading}
-                className="h-11 rounded-xl"
-                autoFocus
-              />
-            </div>
-            <div className="space-y-1.5">
-              <Label htmlFor="forgot-confirm-pwd">确认新密码</Label>
-              <Input
-                id="forgot-confirm-pwd"
-                type="password"
-                autoComplete="new-password"
-                value={forgotConfirmPwd}
-                onChange={(event) => setForgotConfirmPwd(event.target.value)}
-                placeholder="再次输入新密码"
-                disabled={forgotLoading}
-                className="h-11 rounded-xl"
-              />
-            </div>
-            {forgotError && (
-              <p className="rounded-lg bg-destructive/10 px-3 py-2 text-sm text-destructive">
-                {forgotError}
-              </p>
-            )}
-          </div>
-        )}
-
-        <DialogFooter className="gap-2">
-          <Button
-            type="button"
-            variant="ghost"
-            onClick={() => setForgotOpen(false)}
-            disabled={forgotLoading}
-          >
-            取消
-          </Button>
-          {forgotStep === 1 && (
-            <Button type="button" onClick={() => void handleForgotStep1()} disabled={forgotLoading}>
-              {forgotLoading ? <Loader2 className="h-4 w-4 animate-spin" /> : null}
-              下一步
-            </Button>
-          )}
-          {forgotStep === 2 && (
-            <>
-              <Button
-                type="button"
-                variant="ghost"
-                onClick={() => { setForgotError(null); setForgotStep(1); }}
-                disabled={forgotLoading}
-              >
-                上一步
-              </Button>
-              <Button type="button" onClick={goForgotStep2} disabled={forgotLoading}>
+            {forgotStep === 1 && (
+              <Button type="button" onClick={() => void handleForgotStep1()} disabled={forgotLoading}>
+                {forgotLoading ? <Loader2 className="h-4 w-4 animate-spin" /> : null}
                 下一步
               </Button>
-            </>
-          )}
-          {forgotStep === 3 && (
-            <>
-              <Button
-                type="button"
-                variant="ghost"
-                onClick={() => { setForgotError(null); setForgotStep(2); }}
-                disabled={forgotLoading}
-              >
-                上一步
-              </Button>
-              <Button type="button" onClick={() => void handleForgotStep3()} disabled={forgotLoading}>
-                {forgotLoading ? <Loader2 className="h-4 w-4 animate-spin" /> : null}
-                确认重置
-              </Button>
-            </>
-          )}
-        </DialogFooter>
-      </DialogContent>
-    </Dialog>
-  </>
+            )}
+            {forgotStep === 2 && (
+              <>
+                <Button
+                  type="button"
+                  variant="ghost"
+                  onClick={() => { setForgotError(null); setForgotStep(1); }}
+                  disabled={forgotLoading}
+                >
+                  上一步
+                </Button>
+                <Button type="button" onClick={goForgotStep2} disabled={forgotLoading}>
+                  下一步
+                </Button>
+              </>
+            )}
+            {forgotStep === 3 && (
+              <>
+                <Button
+                  type="button"
+                  variant="ghost"
+                  onClick={() => { setForgotError(null); setForgotStep(2); }}
+                  disabled={forgotLoading}
+                >
+                  上一步
+                </Button>
+                <Button type="button" onClick={() => void handleForgotStep3()} disabled={forgotLoading}>
+                  {forgotLoading ? <Loader2 className="h-4 w-4 animate-spin" /> : null}
+                  确认重置
+                </Button>
+              </>
+            )}
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
+    </>
   );
 }

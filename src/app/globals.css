@@ -1,3 +1,5 @@
+@import url("https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700&family=Instrument+Serif:ital@0;1&display=swap");
+
 @tailwind base;
 @tailwind components;
 @tailwind utilities;
@@ -5,6 +7,10 @@
 /* 基础主题：暖白底 + 清爽低饱和蓝品牌色
    四季主题只调整柔和底纹与强调色，品牌主色保持统一的蓝色 */
 @layer base {
+  * {
+    font-family: 'Inter', sans-serif;
+  }
+
   :root {
     color-scheme: light;
     --background: 40 40% 98%;
@@ -152,9 +158,7 @@ html.theme-transition *::after {
       );
     background-repeat: no-repeat;
     background-attachment: fixed;
-    font-family:
-      "Inter", "PingFang SC", "HarmonyOS Sans SC", "Noto Sans SC",
-      "Microsoft YaHei", system-ui, -apple-system, sans-serif;
+    font-family: inherit;
     letter-spacing: 0.005em;
   }
   h1,

@@ -1,15 +1,8 @@
 import type { Metadata, Viewport } from "next";
-import localFont from "next/font/local";
 import { Toaster } from "@/components/ui/sonner";
 import { Providers } from "@/components/providers";
 import { NativeBridge } from "@/components/app/native-bridge";
 import "./globals.css";
-
-const geistSans = localFont({
-  src: "./fonts/GeistVF.woff",
-  variable: "--font-geist-sans",
-  weight: "100 900",
-});
 
 export const metadata: Metadata = {
   title: "Bovue · AI 旅行规划",
@@ -32,7 +25,7 @@ export default function RootLayout({
 }>) {
   return (
     <html lang="zh-CN" suppressHydrationWarning>
-      <body className={`${geistSans.variable} font-[family-name:var(--font-geist-sans)] antialiased`}>
+      <body className="antialiased">
         <Providers>
           {children}
           <NativeBridge />
