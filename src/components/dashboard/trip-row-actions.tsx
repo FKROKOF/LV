@@ -14,15 +14,19 @@ import {
   DialogHeader,
   DialogTitle,
 } from "@/components/ui/dialog";
+import { cn } from "@/lib/utils";
 
 export function TripRowActions({
   tripId,
   title,
   destination,
+  onGlass = false,
 }: {
   tripId: string;
   title: string;
   destination: string;
+  /** 位于城市封面图上时使用白色毛玻璃图标按钮 */
+  onGlass?: boolean;
 }) {
   const router = useRouter();
   const [confirmOpen, setConfirmOpen] = useState(false);
@@ -55,7 +59,12 @@ export function TripRowActions({
           variant="ghost"
           size="icon"
           aria-label={`删除行程 ${title}`}
-          className="h-9 w-9 rounded-full text-muted-foreground/70 transition-transform hover:bg-destructive/10 hover:text-destructive active:scale-90"
+          className={cn(
+            "h-9 w-9 rounded-full transition-all active:scale-90",
+            onGlass
+              ? "bg-white/20 text-white ring-1 ring-white/25 backdrop-blur hover:bg-white/30 hover:text-white"
+              : "text-muted-foreground/70 hover:bg-destructive/10 hover:text-destructive",
+          )}
           onClick={() => setConfirmOpen(true)}
         >
           <Trash2 className="h-4 w-4" />

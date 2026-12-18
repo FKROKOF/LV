@@ -1,12 +1,10 @@
 "use client";
 
-import { useState } from "react";
-import Image from "next/image";
 import Link from "next/link";
 import { CalendarDays, ChevronRight, Layers, MapPin, Wallet } from "lucide-react";
 import { Card, CardContent } from "@/components/ui/card";
+import { CityCoverBackdrop, useCityCover } from "@/components/trip/city-cover";
 import { getBudgetLabel, getTripDisplayStatus } from "@/lib/constants";
-import { resolveDestinationCover } from "@/lib/cover-resolve";
 import { formatDate } from "@/lib/format";
 import { cn } from "@/lib/utils";
 import { TripCardActions } from "@/components/trip/trip-card-actions";
@@ -38,9 +36,8 @@ function pickGradient(id: string) {
 export function TripCard({ trip }: { trip: TripCardData }) {
   const status = getTripDisplayStatus(trip.status, trip.endDate);
   const gradient = pickGradient(trip.id);
-  const cityCoverSrc = resolveDestinationCover(trip.destination);
-  const [cityCoverFailed, setCityCoverFailed] = useState(false);
-  const hasCover = Boolean(cityCoverSrc) && !cityCoverFailed;
+  const cityCover = useCityCover(trip.destination);
+  const hasCover = Boolean(cityCover.src);
 
   return (
     <div className="group relative h-full">
@@ -52,13 +49,12 @@ export function TripCard({ trip }: { trip: TripCardData }) {
           {/* 城市封面头部 */}
           <div className={cn("relative overflow-hidden px-5 pb-5 pt-5", !hasCover && gradient)}>
             {hasCover ? (
-              <Image
-                src={cityCoverSrc as string}
-                alt={`${trip.destination}城市地标风景`}
-                fill
+              <CityCoverBackdrop
+                src={cityCover.src}
+                destination={trip.destination}
                 sizes="(max-width: 640px) 100vw, (max-width: 1280px) 50vw, 33vw"
-                className="object-cover transition-transform duration-300 group-hover:scale-[1.03]"
-                onError={() => setCityCoverFailed(true)}
+                imageClassName="group-hover:scale-[1.03]"
+                onError={cityCover.onError}
               />
             ) : (
               <>
@@ -66,13 +62,6 @@ export function TripCard({ trip }: { trip: TripCardData }) {
                 <span className="pointer-events-none absolute -bottom-10 left-10 h-20 w-20 rounded-full bg-white/30 blur-2xl" aria-hidden />
               </>
             )}
-            <div
-              className={cn(
-                "absolute inset-0",
-                hasCover && "bg-gradient-to-r from-[#0B1220]/55 via-[#0B1220]/25 to-[#0B1220]/10",
-              )}
-              aria-hidden
-            />
             <div className="relative flex items-center gap-3">
               <span className="flex h-11 w-11 shrink-0 items-center justify-center rounded-2xl bg-white/75 text-lg font-semibold text-primary ring-1 ring-white/60 backdrop-blur">
                 {trip.destination.slice(0, 1)}

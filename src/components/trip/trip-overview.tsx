@@ -10,6 +10,7 @@ import {
   Users,
   Wallet,
 } from "lucide-react";
+import { CityCoverBackdrop, useCityCover } from "@/components/trip/city-cover";
 import { summarizeExpenses } from "@/lib/expenses";
 import { cn } from "@/lib/utils";
 
@@ -84,6 +85,9 @@ export function TripOverviewCard(props: TripOverviewProps) {
     variantLabel,
   } = props;
 
+  const cityCover = useCityCover(destination);
+  const hasCover = Boolean(cityCover.src);
+
   const summaryData = useMemo(
     () => summarizeExpenses(expenses, headcount, budgetAmount),
     [expenses, headcount, budgetAmount],
@@ -114,17 +118,42 @@ export function TripOverviewCard(props: TripOverviewProps) {
       : null;
 
   return (
-    <section className="relative overflow-hidden rounded-[28px] bg-gradient-to-br from-[#0f2f3d] via-[#124653] to-[#0b2430] p-6 text-white shadow-[0_30px_80px_-50px_rgba(9,38,50,0.9)] sm:p-8">
-      <div
-        className="pointer-events-none absolute inset-0 opacity-40"
-        style={{
-          backgroundImage:
-            "radial-gradient(rgba(255,255,255,0.16) 1px, transparent 1px)",
-          backgroundSize: "16px 16px",
-        }}
-        aria-hidden
-      />
-      <div className="pointer-events-none absolute -right-16 -top-20 h-56 w-56 rounded-full bg-[hsl(var(--sky))]/30 blur-3xl" aria-hidden />
+    <section
+      className={cn(
+        "relative overflow-hidden rounded-[28px] p-6 text-white shadow-[0_30px_80px_-50px_rgba(9,38,50,0.9)] sm:p-8",
+        !hasCover && "bg-gradient-to-br from-[#0f2f3d] via-[#124653] to-[#0b2430]",
+      )}
+    >
+      {hasCover ? (
+        <>
+          <CityCoverBackdrop
+            src={cityCover.src}
+            destination={destination}
+            sizes="(max-width: 1152px) 100vw, 1152px"
+            priority
+            imageClassName="scale-[1.02]"
+            overlayClassName="bg-gradient-to-r from-[#0B1220]/90 via-[#0B1220]/76 to-[#0B1220]/56"
+            onError={cityCover.onError}
+          />
+          <div
+            className="pointer-events-none absolute inset-0 bg-gradient-to-t from-[#0B1220]/70 via-[#0B1220]/10 to-[#0B1220]/20"
+            aria-hidden
+          />
+        </>
+      ) : (
+        <>
+          <div
+            className="pointer-events-none absolute inset-0 opacity-40"
+            style={{
+              backgroundImage:
+                "radial-gradient(rgba(255,255,255,0.16) 1px, transparent 1px)",
+              backgroundSize: "16px 16px",
+            }}
+            aria-hidden
+          />
+          <div className="pointer-events-none absolute -right-16 -top-20 h-56 w-56 rounded-full bg-[hsl(var(--sky))]/30 blur-3xl" aria-hidden />
+        </>
+      )}
 
       <div className="relative">
         <div className="flex flex-wrap items-center justify-between gap-2">
@@ -175,7 +204,7 @@ export function TripOverviewCard(props: TripOverviewProps) {
         </div>
 
         <div className="mt-6 grid gap-4 lg:grid-cols-[minmax(0,1fr)_240px]">
-          <div className="rounded-2xl border border-white/12 bg-white/[0.07] p-4 backdrop-blur-sm sm:p-5">
+          <div className="rounded-2xl border border-white/12 bg-white/[0.07] p-4 backdrop-blur-md sm:p-5">
             <div className="flex flex-wrap items-end justify-between gap-3">
               <div className="flex items-end gap-5">
                 <div>
@@ -258,7 +287,7 @@ export function TripOverviewCard(props: TripOverviewProps) {
             </div>
           </div>
 
-          <div className="rounded-2xl border border-white/12 bg-white/[0.05] p-4">
+          <div className="rounded-2xl border border-white/12 bg-white/[0.06] p-4 backdrop-blur-md">
             <div className="flex items-center justify-between">
               <p className="text-[11px] uppercase tracking-[0.14em] text-white/45">
                 日程速览

@@ -5,8 +5,6 @@ import { redirect } from "next/navigation";
 import {
   CalendarDays,
   CircleCheck,
-  MapPin,
-  Navigation,
   Plus,
   Route,
   Sparkles,
@@ -25,7 +23,7 @@ import { countTripsByStatus, filterTripsByStatus } from "@/lib/trip-counts";
 import { cn } from "@/lib/utils";
 import { TripFilters } from "@/components/trip/trip-filters";
 import { EmptyState } from "@/components/trip/empty-state";
-import { TripRowActions } from "@/components/dashboard/trip-row-actions";
+import { DashboardTripCard } from "@/components/dashboard/trip-list-card";
 import { DashboardBackdrop } from "@/components/dashboard/dashboard-backdrop";
 import { Button } from "@/components/ui/button";
 
@@ -285,83 +283,21 @@ export default async function DashboardPage({
                       trip.status,
                       trip.endDate,
                     );
-                    const progress = tripProgress(trip.status, trip.endDate);
                     return (
-                      <article
+                      <DashboardTripCard
                         key={trip.id}
-                        className={cn(
-                          "group rounded-3xl bg-card/85 p-4 backdrop-blur-sm transition-all duration-300 active:scale-[0.99] sm:p-5",
-                          CARD_SHADOW,
-                          CARD_HOVER,
-                        )}
-                      >
-                        <div className="flex items-center gap-3.5">
-                          <span className="flex h-12 w-12 shrink-0 items-center justify-center rounded-2xl bg-[hsl(var(--sky)/0.14)] text-lg font-semibold text-[hsl(var(--sky))]">
-                            {trip.destination.slice(0, 1)}
-                          </span>
-
-                          <Link
-                            href={`/trips/${trip.id}`}
-                            className="min-w-0 flex-1"
-                          >
-                            <p className="truncate text-[15px] font-semibold leading-snug text-foreground sm:text-base">
-                              {trip.title}
-                            </p>
-                            <p className="mt-1 flex items-center gap-1 text-[11px] text-slate-400">
-                              <MapPin className="h-3 w-3 shrink-0" />
-                              <span className="truncate">
-                                {trip.destination}
-                              </span>
-                            </p>
-                          </Link>
-
-                          <div className="flex shrink-0 items-center gap-1">
-                            <TripRowActions
-                              tripId={trip.id}
-                              title={trip.title}
-                              destination={trip.destination}
-                            />
-                            <Link
-                              href={`/trips/${trip.id}`}
-                              aria-label={`查看 ${trip.title}`}
-                              className="flex h-9 w-9 items-center justify-center rounded-full bg-secondary/80 text-primary transition-all duration-200 hover:bg-primary hover:text-primary-foreground active:scale-90"
-                            >
-                              <Navigation className="h-4 w-4" />
-                            </Link>
-                          </div>
-                        </div>
-
-                        <div className="mt-3.5 flex items-center justify-between gap-2 pl-[62px] text-[10px] text-slate-400">
-                          <span className="flex items-center gap-1 truncate">
-                            <CalendarDays className="h-3 w-3 shrink-0" />
-                            {trip.startDate
-                              ? formatDate(trip.startDate)
-                              : "日期待定"}
-                            <span className="text-slate-300">·</span>
-                            {trip.days} 天
-                          </span>
-                          <span
-                            className={cn(
-                              "shrink-0 rounded-full px-2 py-0.5 text-[10px] font-medium",
-                              displayStatus.className,
-                            )}
-                          >
-                            {displayStatus.label}
-                          </span>
-                        </div>
-
-                        <div className="mt-2.5 flex items-center gap-2 pl-[62px]">
-                          <div className="h-1 flex-1 overflow-hidden rounded-full bg-slate-100">
-                            <div
-                              className="h-full rounded-full bg-gradient-to-r from-emerald-300 to-emerald-500"
-                              style={{ width: `${progress}%` }}
-                            />
-                          </div>
-                          <span className="w-8 text-right text-[10px] tabular-nums text-slate-400">
-                            {progress}%
-                          </span>
-                        </div>
-                      </article>
+                        trip={{
+                          id: trip.id,
+                          title: trip.title,
+                          destination: trip.destination,
+                          dateLabel: `${
+                            trip.startDate ? formatDate(trip.startDate) : "日期待定"
+                          } · ${trip.days} 天`,
+                          statusLabel: displayStatus.label,
+                          statusClassName: displayStatus.className,
+                          progress: tripProgress(trip.status, trip.endDate),
+                        }}
+                      />
                     );
                   })}
                 </div>
